@@ -97,3 +97,4 @@ bool Cog_TokenPosition_eq(const Cog_TokenPosition *, const Cog_TokenPosition *);
 bool Cog_TokenPosition_contains(const Cog_TokenPosition *, char);
 char *Cog_TokenPosition_toString(const Cog_TokenPosition *);
 Cog_TokenPosition Cog_TokenPosition_fromString(const char *);
+Cog_TokenPosition Cog_TokenPosition_fromStringBuilder(Nob_String_Builder *);

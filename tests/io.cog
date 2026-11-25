@@ -1,5 +1,5 @@
 import print;
-public var println = (strs: char[]...) -> {
+public var println = (strs: print::String...) -> {
     mut var i = 0u;
     while (i < #strs)
     {

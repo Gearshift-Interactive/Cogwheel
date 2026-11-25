@@ -258,7 +258,7 @@ single:
 			break;
 		}
 		printf("(\n");
-		da_foreach(Cog_Node*, child, &node->tuple) {
+		nob_da_foreach(Cog_Node*, child, &node->tuple) {
 			printIndent(indent + 1);
 			Cog_Node_printImpl(*child, indent + 1);
 			printf("\n");

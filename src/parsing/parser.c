@@ -338,7 +338,8 @@ static Cog_Type *parseType(Cog_TokenStream *tokens)
 	Cog_Type *result = tokenToType(typeTok);
 	Cog_TokenType peek = Cog_TokenStream_peek(tokens)->type;
 	while (
-		peek == COG_TOKEN_LBRACKET || peek == COG_TOKEN_QUESTION || peek == COG_TOKEN_LPAREN
+		peek == COG_TOKEN_LBRACKET || peek == COG_TOKEN_QUESTION ||
+		peek == COG_TOKEN_LPAREN || peek == COG_TOKEN_NP_ACCESS
 	) {
 		Cog_Token consumed = Cog_TokenStream_consume(tokens);
 		if (consumed.type == COG_TOKEN_LBRACKET)
@@ -404,71 +405,6 @@ static Cog_Type *parseType(Cog_TokenStream *tokens)
 	}
 	return result;
 }
-static size_t typeSize(Cog_TokenStream *tokens, size_t offset)
-{
-#define UPDATE_PEEK peek = Cog_TokenStream_peekForward(tokens, result + offset)->type; peek2 = Cog_TokenStream_peekForward(tokens, result + offset + 1)->type
-	size_t result = 0;
-	Cog_TokenType peek = Cog_TokenStream_peek(tokens)->type;
-	Cog_TokenType peek2 = Cog_TokenStream_peekForward(tokens, 1)->type;
-	if (!(TokenType_isAtomicType(peek) || (peek == COG_TOKEN_SYMBOL && peek2 == COG_TOKEN_NP_ACCESS)))
-		return result;
-	result++;
-	while (
-		peek == COG_TOKEN_LBRACKET || peek == COG_TOKEN_QUESTION ||
-		peek == COG_TOKEN_LPAREN || (peek2 == COG_TOKEN_NP_ACCESS)
-	) {
-		result++;
-		UPDATE_PEEK;
-		if (peek == COG_TOKEN_LBRACKET)
-		{
-			result++;
-			UPDATE_PEEK;
-			if (peek == COG_TOKEN_NUMBER)
-				result++;
-			if (peek == COG_TOKEN_RBRACKET)
-				result++;
-			else
-				return 0;
-		}
-		else if (peek == COG_TOKEN_QUESTION)
-			result++;
-		else if (peek == COG_TOKEN_LPAREN)
-		{
-			result++;
-			UPDATE_PEEK;
-			while (peek != COG_TOKEN_RPAREN)
-			{
-				if (peek == COG_TOKEN_MUT)
-				{
-					result++;
-					UPDATE_PEEK;
-				}
-				size_t innerSize = typeSize(tokens, result + offset);
-				if (innerSize)
-					result += innerSize;
-				else
-					return 0;
-				UPDATE_PEEK;
-				if (peek == COG_TOKEN_COMMA)
-					result++;
-			}
-			if (peek == COG_TOKEN_RPAREN)
-				result++;
-			else return 0;
-		}
-		else if (peek == COG_TOKEN_NP_ACCESS)
-		{
-			result++;
-			UPDATE_PEEK;
-			if (peek != COG_TOKEN_SYMBOL)
-				return 0;
-			result++;
-		}
-		UPDATE_PEEK;
-	}
-	return result;
-#undef UPDATE_PEEK
-}
 static void compactTuple(Cog_Node **node)
 {
 	if ((*node)->type != COG_NODE_TUPLE)
@@ -486,7 +422,7 @@ static void compactTuple(Cog_Node **node)
 static Cog_Node *parseFuncParam(Cog_TokenStream* tokens, Cog_Token parameterName, bool isMut)
 {
 	Cog_Node *result = Cog_Node_make(Cog_TokenStream_consume(tokens).pos);
-	result->type == COG_NODE_PARAMETER;
+	result->type = COG_NODE_PARAMETER;
 	result->funcParam.name = parameterName;
 	result->funcParam.type = parseType(tokens);
 	result->funcParam.isMutable = isMut;
@@ -893,12 +829,13 @@ static Cog_Node *parseExprTail(Cog_TokenStream *tokens, float parentBind, Cog_No
 			TokenStream_consumeExpect(tokens, COG_TOKEN_RPAREN);
 			continue;
 		}
-		if (op->type == COG_TOKEN_COLON) // function parameter
+		else if (op->type == COG_TOKEN_COLON) // function parameter
 		{
 			if (left->type != COG_NODE_SYMBOL)
 				Cog_comptimeMessage(COG_MESSAGE_ERROR, left->pos, "Invalid Syntax");
 			Cog_Node *result = parseFuncParam(tokens, left->symbol.token, false);
 			Cog_Node_free(left);
+			result->type = COG_NODE_PARAMETER;
 			return result;
 		}
 		BindingPower bind = getBindingFor(*op);

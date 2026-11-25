@@ -69,18 +69,25 @@ void Cog_ScopeInfo_declare(Cog_ScopeInfo *this, Cog_VarInfo info, bool public)
 		current = current->parent;
 	da_append(&current->vars, info);
 }
-void Cog_ScopeInfo_declareAlias(Cog_ScopeInfo *this, const Cog_TokenPosition *name, Cog_Type *type)
+void Cog_ScopeInfo_declareAlias(Cog_ScopeInfo *this, const Cog_TokenPosition *name, Cog_Type *type, bool public)
 {
+	Cog_ScopeInfo *current = this;
+	while (public && current->parent && !current->parent->isGlobals)
+		current = current->parent;
 	Cog_AliasInfo info = {
 		.name = name,
 		.type = type,
 	};
-	da_append(&this->aliases, info);
+	da_append(&current->aliases, info);
 }
-bool Cog_ScopeInfo_aliasExists(Cog_ScopeInfo *this, const Cog_TokenPosition *name)
+bool Cog_ScopeInfo_aliasExists(Cog_ScopeInfo *this, const Cog_TokenPosition *name, bool public)
 {
-	for (const Cog_ScopeInfo *current = this; current; current = current->parent)
-	{
+	for (
+		const Cog_ScopeInfo *current = this;
+		// (public && current->parent) || (!public && current);
+		current;
+		current = current->parent
+	) {
 		da_foreach(Cog_AliasInfo, alias, &current->aliases)
 			if (Cog_TokenPosition_eq(alias->name, name))
 				return true;

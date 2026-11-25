@@ -53,8 +53,6 @@ const char *Cog_Type_toString(const Cog_Type *t)
 		return "INVALID";
 	if (t->kind == COG_TYPE_ALIAS)
 		return Cog_TokenPosition_toString(&t->alias.name.pos);
-	if (t->kind != COG_TYPE_OPTION && t->kind != COG_TYPE_ARRAY && t->kind != COG_TYPE_FUNCTION)
-		return (char*)TypeKind_toString(t->kind);
 	String_Builder sb = {0};
 	if (t->kind == COG_TYPE_ARRAY)
 	{
@@ -63,6 +61,12 @@ const char *Cog_Type_toString(const Cog_Type *t)
 		if (t->array.size)
 			sb_appendf(&sb, "%zu", t->array.size);
 		sb_appendf(&sb, "]");
+	}
+	else if (t->kind == COG_TYPE_NAMESPACE)
+	{
+		sb_append_cstr(&sb, Cog_Type_toString(t->namespace.left));
+		sb_append_cstr(&sb, "::");
+		sb_append_cstr(&sb, Cog_Type_toString(t->namespace.right));
 	}
 	else if (t->kind == COG_TYPE_OPTION)
 	{
@@ -89,12 +93,8 @@ const char *Cog_Type_toString(const Cog_Type *t)
 		}
 		da_append(&sb, ')');
 	}
-	else if (t->kind == COG_TYPE_NAMESPACE)
-	{
-		sb_append_cstr(&sb, Cog_Type_toString(t->namespace.left));
-		sb_append_cstr(&sb, "::");
-		sb_append_cstr(&sb, Cog_Type_toString(t->namespace.right));
-	}
+	else
+		return (char*)TypeKind_toString(t->kind);
 	nob_sb_append_null(&sb);
 	Cog_Bank_handOff(sb.items);
 	return sb.items;
@@ -110,13 +110,8 @@ bool Cog_Type_areCompatible(const Cog_Type *a, const Cog_Type *b)
 		b->kind == COG_TYPE_ALIAS ||
 		a->kind == COG_TYPE_NAMESPACE ||
 		b->kind == COG_TYPE_NAMESPACE
-	) {
-#ifdef COG_DEBUG
+	)
 		COG_PANIC("Can't compare unresolved aliases");
-#else
-		exit(1);
-#endif
-	}
 	if (a->kind == COG_TYPE_OPTION)
 	{
 		if (b->kind == COG_TYPE_NULL)

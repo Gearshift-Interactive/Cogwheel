@@ -120,6 +120,26 @@ static Cog_Node *analyzeScope(Cog_Node *node, Context context)
 	free(scope);
 	return result;
 }
+static void clampAliasNamespace(Cog_Type *type)
+{
+	if (type->namespace.left->kind == COG_TYPE_NAMESPACE)
+		clampAliasNamespace(type->namespace.left);
+	if (type->namespace.left->kind != COG_TYPE_ALIAS || type->namespace.right->kind != COG_TYPE_ALIAS)
+		COG_PANIC("Can't clamp this alias namespace");
+	type->kind = COG_TYPE_ALIAS;
+	Nob_String_Builder sb = {0};
+	Cog_TokenPosition left = type->namespace.left->alias.name.pos;
+	Cog_TokenPosition right = type->namespace.right->alias.name.pos;
+	nob_sb_append_buf(&sb, left.origin + left.start, left.length);
+	nob_sb_append_cstr(&sb, "::");
+	nob_sb_append_buf(&sb, right.origin + right.start, right.length);
+	nob_sb_append_null(&sb);
+	Cog_TokenPosition result = Cog_TokenPosition_fromStringBuilder(&sb);
+	Cog_Bank_handOff(sb.items);
+	type->alias.name = (Cog_Token){
+		.pos = result,
+	};
+}
 static void resolveAlias(Cog_ScopeInfo *scope, Cog_Type **type)
 {
 	switch ((*type)->kind)
@@ -138,13 +158,17 @@ static void resolveAlias(Cog_ScopeInfo *scope, Cog_Type **type)
 				resolveAlias(scope, &arg->type);
 			break;
 		case COG_TYPE_ALIAS:
-			if (!Cog_ScopeInfo_aliasExists(scope, &(*type)->alias.name.pos))
+			if (!Cog_ScopeInfo_aliasExists(scope, &(*type)->alias.name.pos, false))
 			{
 				Cog_comptimeMessage(COG_MESSAGE_ERRORN, (*type)->alias.name.pos,
 					"Unknown type");
 				break;
 			}
 			*type = Cog_ScopeInfo_getAliasType(scope, &(*type)->alias.name.pos);
+			break;
+		case COG_TYPE_NAMESPACE:
+			clampAliasNamespace(*type);
+			resolveAlias(scope, type);
 			break;
 		case COG_TYPE_UNKNOWN:
 #define COG_X(NAME, LITERAL) case COG_TYPE_##NAME:
@@ -210,15 +234,59 @@ static void analyzeVarDecl(Cog_Node *node, Context context, bool public)
 	) Cog_comptimeMessage(COG_MESSAGE_ERRORN, node->var_decl.value->pos,
 		"Can't assign a refference value of an immutable variable to a mutable variable");
 }
+static void buildAliasName(
+	Cog_TokenPosition *aliasName,
+	Cog_Namespace *namespace,
+	Nob_String_Builder *sb,
+	bool preAppend
+) {
+	if (namespace->parent)
+		buildAliasName(aliasName, namespace->parent, sb, true);
+	Cog_TokenPosition namespaceName = namespace->name;
+	nob_sb_append_buf(sb, namespaceName.origin + namespaceName.start, namespaceName.length);
+	nob_sb_append_cstr(sb, "::");
+	if (preAppend)
+		return;
+	nob_sb_append_buf(sb, aliasName->origin + aliasName->start, aliasName->length);
+	nob_sb_append_null(sb);
+}
+static void analyzeAlias(Cog_Node *node, Context context, bool public)
+{
+	if (Cog_ScopeInfo_aliasExists(context.scope, &node->alias.name.pos, public))
+	{
+		Cog_comptimeMessage(COG_MESSAGE_ERRORN, node->alias.name.pos,
+			"Alias %s already exists",
+			Cog_TokenPosition_toString(&node->alias.name.pos));
+		return;
+	}
+	resolveAlias(context.scope, &node->alias.type);
+	Cog_TokenPosition *aliasName = &node->alias.name.pos;
+	if (public)
+	{
+		Nob_String_Builder sb = {0};
+		buildAliasName(aliasName, context.namespace, &sb, false);
+		Cog_Bank_handOff(sb.items);
+		aliasName = Cog_Bank_alloc(sizeof *aliasName);
+		*aliasName = Cog_TokenPosition_fromStringBuilder(&sb);
+	}
+	Cog_ScopeInfo_declareAlias(context.scope, aliasName, node->alias.type, public);
+	node->unreachable = true;
+	node->retType = &COG_TYPE_VOID_OBJ;
+}
 static Cog_Node *analyzePublic(Cog_Node *node, Context context)
 {
-	if (node->public.value->type != COG_NODE_VAR_DECL)
-	{
+	if (!(
+		node->public.value->type == COG_NODE_VAR_DECL ||
+		node->public.value->type == COG_NODE_ALIAS
+	)) {
 		Cog_comptimeMessage(COG_MESSAGE_ERRORN, node->public.value->pos,
 			"This can't be public");
 		goto result;
 	}
-	analyzeVarDecl(node->public.value, context, true);
+	if (node->public.value->type == COG_NODE_VAR_DECL)
+		analyzeVarDecl(node->public.value, context, true);
+	else if (node->public.value->type == COG_NODE_VAR_DECL)
+		analyzeAlias(node->public.value, context, true);
 result:
 	do {
 		Cog_Node *result = node->public.value;
@@ -983,21 +1051,6 @@ static void analyzeParameter(Cog_Node *node, Context context)
 	NOB_UNUSED(context);
 	node->retType = &COG_TYPE_VOID_OBJ;
 }
-static void analyzeAlias(Cog_Node *node, Context context)
-{
-	NOB_UNUSED(context);
-	if (Cog_ScopeInfo_aliasExists(context.scope, &node->alias.name.pos))
-	{
-		Cog_comptimeMessage(COG_MESSAGE_ERRORN, node->alias.name.pos,
-			"Alias %s already exists",
-			Cog_TokenPosition_toString(&node->alias.name.pos));
-		return;
-	}
-	resolveAlias(context.scope, &node->alias.type);
-	Cog_ScopeInfo_declareAlias(context.scope, &node->alias.name.pos, node->alias.type);
-	node->unreachable = true;
-	node->retType = &COG_TYPE_VOID_OBJ;
-}
 static void analyzeChar(Cog_Node *node, Context context) {
 	NOB_UNUSED(context);
 	node->retType = &COG_TYPE_CHAR_OBJ;
@@ -1183,7 +1236,7 @@ static void analyzeImpl(Cog_Node *node, Context context)
 	case COG_NODE_TUPLE: analyzeTuple(node, context); break;
 	case COG_NODE_PARAMETER: analyzeParameter(node, context); break;
 	case COG_NODE_CALL: analyzeCall(node, context); break;
-	case COG_NODE_ALIAS: analyzeAlias(node, context); break;
+	case COG_NODE_ALIAS: analyzeAlias(node, context, false); break;
 	case COG_NODE_CHAR: analyzeChar(node, context); break;
 	case COG_NODE_STRING: analyzeString(node, context); break;
 	case COG_NODE_REALLOC: analyzeRealloc(node, context); break;

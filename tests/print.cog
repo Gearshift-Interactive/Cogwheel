@@ -1,5 +1,5 @@
-alias String = char[];
-public var print = (strs: String...) -> {
+public alias String = char[];
+public var print = (strs: print::String...) -> {
     mut var j = 0u;
     while (j < #strs)
     {
