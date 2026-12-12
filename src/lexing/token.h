@@ -61,7 +61,7 @@
 	COG_X(WHILE) \
 	COG_X(BREAK) \
 	COG_X(NEW) \
-	COG_X(VAR) \
+	COG_X(DEF) \
 	COG_X(SIZEOF) \
 	COG_X(NULL) \
 	COG_X(WITH) \

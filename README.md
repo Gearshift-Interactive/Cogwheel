@@ -29,15 +29,15 @@ bin/cogwheel examples/vector.cog
 ```
 alias String = char[];
 
-var print = (str: String) -> {
-    mut var i = 0u;
+def print = (str: String) -> {
+    def mut i = 0u;
     while (i < #str)
     {
         putChar(str[i]);
         i = i + 1u;
     };
 };
-var println = (str: String) -> {
+def println = (str: String) -> {
     print(str);
     putChar('\n');
 };

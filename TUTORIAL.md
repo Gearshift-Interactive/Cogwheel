@@ -65,49 +65,49 @@ Characters support following escapse sequences:
 
 # Variables
 
-You can declare a variable with `var` keyword, followed by its name, optionally a type, an equal sign and a value:
+You can declare a variable with `def` keyword, followed by its name, optionally a colon with a type, an equal sign and a value:
 ```
-var myVar: int = 12;
+def myVar: int = 12;
 ```
 Variables should always be initialized. The language doesn't allow uninitiallized variables.
 Variables are immutable (constant) by default. You can use `mut` to make them mutable.
 ```
-var let: int = 0;
+def let: int = 0;
 let = let + 1; // ERR
 
-mut var let2: int = 0;
+def mut let2: int = 0;
 let2 = let2 + 1; // OK
 ```
 Assignment as well as declaration return the set variable value, so you can do stuff like this:
 ```
-var variable: uint = mut var variable3: uint = 2u;
+def variable: uint = def mut variable3: uint = 2u;
 variable2 = variable3 = variable2 + 8;
 ```
-You can also declare a variable without specifying it's type:
+You can also declare a variable without specifying it's type, it will be inferred at compile time:
 ```
-var something = 10; // int
-var somethingTheSequel = new [10u; 0u]; // uint[]
+def something = 10; // int
+def somethingTheSequel = new [10u; 0u]; // uint[]
 ```
 
 # Arrays
 
 Arrays are a sequence of values with fixed size.
 ```
-var testArray = new [ 5u; 12 ];
+def testArray = new [ 5u; 12 ];
 exit testArray[2u];
 ```
 In this case all 5 elements of the array will be initialized with value of 12.
 You can also specify the exact init values of each element
 ```
-var someArray = new [ 2u, 4u, 8u ];
+def someArray = new [ 2u, 4u, 8u ];
 ```
 If you need to explicitly specify the type of array item, you can use `with` keyword:
 ```
-var someArray = new [ 2u, null, 8u ] with uint?;
+def someArray = new [ 2u, null, 8u ] with uint?;
 ```
 You can also initialize arrays with no values, but this will require to specify the type of the item:
 ```
-var someArray = new [] with uint?;
+def someArray = new [] with uint?;
 ```
 You can use `#` operator to get the amount of elements in the given array.
 
@@ -115,15 +115,15 @@ Array indexes and sizes can only be of type `uint`
 
 Arrays can also be concatenated:
 ```
-var numbers1 = new [ 1, 2, 3 ];
-var numbers2 = new [ 4, 5, 6 ];
-var numbers = numbers1 + numbers2;
+def numbers1 = new [ 1, 2, 3 ];
+def numbers2 = new [ 4, 5, 6 ];
+def numbers = numbers1 + numbers2;
 // 1, 2, 3, 4, 5, 6
 ```
 and repeated:
 ```
-var numbers1 = new [ 1, 2, 3 ];
-var numbers = numbers1 * 2u;
+def numbers1 = new [ 1, 2, 3 ];
+def numbers = numbers1 * 2u;
 // 1, 2, 3, 1, 2, 3
 ```
 `numbers` is a new array, with values from old ones shallowly copied. Old arrays are not modified.
@@ -133,7 +133,7 @@ var numbers = numbers1 * 2u;
 Strings are basically nonexistent in this language at runtime. All strings are is
 just a bunch of syntactical sugar: Strings here are basically an array of characters:
 ```
-var string: char[] = "Hello, Engineer!";
+def string: char[] = "Hello, Engineer!";
 ```
 That's it.
 Strings can also accept all chars escape sequences, but `\'` was replaces with `\"`.
@@ -142,34 +142,34 @@ Strings can also accept all chars escape sequences, but `\'` was replaces with `
 
 There is an operator, that converts every atomic type into a string with its representations:
 ```
-var string1: char[] = $12
-var string2: char[] = $false
+def string1: char[] = $12
+def string2: char[] = $false
 ```
 
 # Options
 
 Option is a kind of value, that can have either an actual value of given type or `null`.
 ```
-var request: int? = null;
+def request: int? = null;
 //              ^ indicates option
 ```
 You can't use this kind of value directly. To use it you need to **unwrap** it with `!`:
 ```
-var number: int = request!;
+def number: int = request!;
 ```
 Unwrap operator will throw a runtime error, if the given value contains `null`.
 To avoid that you can use **check** operator: `?`, that will return `true`, if the value is
 present and `false` when its `null`:
 ```
-var present: bool = request?;
+def present: bool = request?;
 ```
 
 # Free Blocks
 
 Free blocks can be used as an expression:
 ```
-var variable: int = {
-	mut var inner: int = 10;
+def variable: int = {
+	def mut inner: int = 10;
 	inner = inner + 1;
 	yield inner;
 } + 1;
@@ -188,16 +188,16 @@ alias VectorAction = VectorItem(VectorItem, VectorItem);
 ```
 Then you can use them as any other type:
 ```
-var vector: Vector = /***/;
-var vector3: Vector3d = /***/;
+def vector: Vector = /***/;
+def vector3: Vector3d = /***/;
 ```
 
 # If statement
 
 If statement is an expression that evalueates to different branches depending on the tesult of the given condition.
 ```
-var cond: boolean = true;
-var value: int = if(cond) 1 else 2;
+def cond: boolean = true;
+def value: int = if(cond) 1 else 2;
 // if statement used in an expression is required to have "else" branch
 
 if (cond) {
@@ -210,8 +210,8 @@ if (cond) {
 
 While loop executes an expression while the given condition returns `true`.
 ```
-var TARGET: int = 10;
-mut var current: int = 0;
+def TARGET: int = 10;
+def mut current: int = 0;
 while(current < TARGET)
 	current = current + 1;
 exit current;  // 10
@@ -228,7 +228,7 @@ while (current < TARGET)
 You can also break the loop with a specific value, that will be returned.
 But in this case you will also need to provide the `else` block:
 ```
-mut var i: int = 0;
+def mut i: int = 0;
 exit while (i < 100) {
 	i = i + 1;
 	if (i == 50)
@@ -241,7 +241,7 @@ exit while (i < 100) {
 
 Functions can be created with **function literals** like this:
 ```
-var addFunc = (a: int, b: int) -> a + b;
+def addFunc = (a: int, b: int) -> a + b;
 ```
 And then it can be called:
 ```
@@ -250,15 +250,15 @@ exit addFunc(3, 51);
 Functions are fist-class-sitizens, so they can be passed around like every other value.
 To annotate function type you can use this syntax:
 ```
-var addFunc: int(int, int) = (a: int, b: int) -> a + b;
+def addFunc: int(int, int) = (a: int, b: int) -> a + b;
 ```
 It is important to note, that function arguments also can be mutable or immutable.
 ```
-var sort = (mut array: int[] , condition: boolean(int, int)) -> { ... };
+def sort = (mut array: int[] , condition: boolean(int, int)) -> { ... };
 //          ^^^
-mut var array1: int[] = new [ ... ];
-    var array2: int[] = new [ ... ];
-var basicConditon = (int a, int b) -> a > b;
+def mut array1: int[] = new [ ... ];
+def     array2: int[] = new [ ... ];
+def basicConditon = (int a, int b) -> a > b;
 
 sort(array1, basicConditon); // OK
 sort(array2, basicConditon); // ERR
@@ -266,9 +266,9 @@ sort(array2, basicConditon); // ERR
 You cannot pass immutable refference variables as a mutable function argument.
 Functions are also closures. That means that you can use variables declared outside of function body:
 ```
-mut var globalValue = 0;
+def mut globalValue = 0;
 
-var increment = () -> globalValue = globalValue + 1;
+def increment = () -> globalValue = globalValue + 1;
 
 increment();
 increment();
@@ -277,7 +277,7 @@ increment();
 exit globalValue; // 3
 ```
 ```
-var add = (a: int) -> (b: int) -> a + b;
+def add = (a: int) -> (b: int) -> a + b;
 exit add(2)(4);
 ```
 
@@ -285,14 +285,14 @@ exit add(2)(4);
 
 You can define a variadic argument using elipsis:
 ```
-var sum = (values: int...) -> { /* * */ };
+def sum = (values: int...) -> { /* * */ };
 ```
 This will create a regular array, containing all the variadics.
 Here is an example of a basic variadic function:
 ```
-var sum = (a: int, values: int...) -> {
-    mut var result = a;
-    mut var i = 0u;
+def sum = (a: int, values: int...) -> {
+    def mut result = a;
+    def mut i = 0u;
     while (i < #values)
     {
         result = result + values[i];
@@ -309,12 +309,12 @@ You can separate your project into multiple different files. Each file is a modu
 ```
 // string.cog
 alias String = char[];
-public var print = (strs: String...) -> {
-    mut var j = 0u;
+public def print = (strs: String...) -> {
+    def mut j = 0u;
     while (j < #strs)
     {
-        var str = strs[j];
-        mut var i = 0u;
+        def str = strs[j];
+        def mut i = 0u;
         while (i < #str)
         {
             putChar(str[i]);
@@ -323,8 +323,8 @@ public var print = (strs: String...) -> {
         j = j + 1u;
     };
 };
-public var println = (strs: String...) -> {
-    mut var i = 0u;
+public def println = (strs: String...) -> {
+    def mut i = 0u;
     while (i < #strs)
     {
         print(strs[i]);
@@ -347,7 +347,7 @@ values with it's name.
 
 `exit` keyword lets you immediately close the program with the given exit code.
 ```
-var var1: int = 12 + 24;
-var var2: uint = 100u - (uint)var1;
+def var1: int = 12 + 24;
+def var2: uint = 100u - (uint)var1;
 exit (int)var2;
 ```

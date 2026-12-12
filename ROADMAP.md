@@ -14,7 +14,7 @@
 	- [x] Short-circuit evaluation for `and`/`or`
 - [x] Variables
 	- [x] Variable declarations with type
-	- [x] `var` keyword for type inference
+	- [x] `def` keyword and type inference
 	- [x] `mut` for mutable variables
 	- [x] Assignment returns value
 - [x] Control flow

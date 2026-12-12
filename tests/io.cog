@@ -1,6 +1,6 @@
 import print;
-public var println = (strs: print::String...) -> {
-    mut var i = 0u;
+public def println = (strs: print::String...) -> {
+    def mut i = 0u;
     while (i < #strs)
     {
         print::print(strs[i]);

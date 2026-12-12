@@ -61,7 +61,7 @@ static const SymbolInfo KEYWORDS[] = {
 	{ "while", COG_TOKEN_WHILE },
 	{ "break", COG_TOKEN_BREAK },
 	{ "new", COG_TOKEN_NEW },
-	{ "var", COG_TOKEN_VAR },
+	{ "def", COG_TOKEN_DEF },
 	{ "null", COG_TOKEN_NULL },
 	{ "with", COG_TOKEN_WITH },
 	{ "alias", COG_TOKEN_ALIAS },

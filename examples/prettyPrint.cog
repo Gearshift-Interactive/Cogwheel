@@ -1,8 +1,8 @@
 import util;
 
-var arrayPrettyPrint = (array: int?[]) -> {
+def arrayPrettyPrint = (array: int?[]) -> {
     util::println("[");
-    mut var i = 0u;
+    def mut i = 0u;
     while (i < #array)
     {
         util::print("  ", $array[i]!,
@@ -15,10 +15,10 @@ var arrayPrettyPrint = (array: int?[]) -> {
     };
     util::println("]");
 };
-var arrayPrettyString = (array: int?[]) -> {
-    mut var result = "";
+def arrayPrettyString = (array: int?[]) -> {
+    def mut result = "";
     result = result + "[\n";
-    mut var i = 0u;
+    def mut i = 0u;
     while (i < #array)
     {
         result = result + "  " + $array[i]! +
@@ -31,6 +31,6 @@ var arrayPrettyString = (array: int?[]) -> {
     result = result + "]\n";
     yield result;
 };
-var array = new [ 12, 43, 65, 745, 43 ];
+def array = new [ 12, 43, 65, 745, 43 ];
 arrayPrettyPrint(array);
 util::print(arrayPrettyString(array));

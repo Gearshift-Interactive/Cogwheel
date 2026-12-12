@@ -436,14 +436,21 @@ static Cog_Node *parseFuncParam(Cog_TokenStream* tokens, Cog_Token parameterName
 static Cog_Node *parseVarDecl(Cog_TokenStream *tokens)
 {
 	bool mut = false;
+	if (Cog_TokenStream_peek(tokens)->type != COG_TOKEN_DEF)
+	{
+		if (Cog_TokenStream_peek(tokens)->type == COG_TOKEN_MUT)
+		{
+			Cog_TokenStream_consume(tokens);
+			mut = true;
+		}
+		return parseFuncParam(tokens, TokenStream_consumeExpect(tokens, COG_TOKEN_SYMBOL), mut);
+	}
+	Cog_Token varToken = TokenStream_consumeExpect(tokens, COG_TOKEN_DEF);
 	if (Cog_TokenStream_peek(tokens)->type == COG_TOKEN_MUT)
 	{
 		Cog_TokenStream_consume(tokens);
 		mut = true;
-		if (Cog_TokenStream_peek(tokens)->type != COG_TOKEN_VAR)
-			return parseFuncParam(tokens, TokenStream_consumeExpect(tokens, COG_TOKEN_SYMBOL), true);
 	}
-	Cog_Token varToken = TokenStream_consumeExpect(tokens, COG_TOKEN_VAR);
 	Cog_Token varName = TokenStream_consumeExpect(tokens, COG_TOKEN_SYMBOL);
 	Cog_Type *type = NULL;
 	if (Cog_TokenStream_peek(tokens)->type == COG_TOKEN_COLON)
@@ -588,7 +595,7 @@ static Cog_Node *parseExprHead(Cog_TokenStream *tokens)
 		// TokenStream_consumeExpect(tokens, COG_TOKEN_RPAREN);
 		return result;
 	}
-	else if (peek->type == COG_TOKEN_VAR || peek->type == COG_TOKEN_MUT)
+	else if (peek->type == COG_TOKEN_DEF || peek->type == COG_TOKEN_MUT)
 	{
 		return parseVarDecl(tokens);
 	}

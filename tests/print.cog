@@ -1,10 +1,10 @@
 public alias String = char[];
-public var print = (strs: print::String...) -> {
-    mut var j = 0u;
+public def print = (strs: print::String...) -> {
+    def mut j = 0u;
     while (j < #strs)
     {
-        var str = strs[j];
-        mut var i = 0u;
+        def str = strs[j];
+        def mut i = 0u;
         while (i < #str)
         {
             putChar(str[i]);

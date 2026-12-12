@@ -1,11 +1,11 @@
 alias String = char[];
 
-public var print = (strs: String...) -> {
-    mut var j = 0u;
+public def print = (strs: String...) -> {
+    def mut j = 0u;
     while (j < #strs)
     {
-        var str = strs[j];
-        mut var i = 0u;
+        def str = strs[j];
+        def mut i = 0u;
         while (i < #str)
         {
             putChar(str[i]);
@@ -14,8 +14,8 @@ public var print = (strs: String...) -> {
         j = j + 1u;
     };
 };
-public var println = (strs: String...) -> {
-    mut var i = 0u;
+public def println = (strs: String...) -> {
+    def mut i = 0u;
     while (i < #strs)
     {
         print(strs[i]);
@@ -23,9 +23,9 @@ public var println = (strs: String...) -> {
     };
     putChar('\n');
 };
-public var panic = (message: String...) -> {
+public def panic = (message: String...) -> {
     print("[PANIC] ");
-    mut var i = 0u;
+    def mut i = 0u;
     while (i < #message)
     {
         print(message[i]);
