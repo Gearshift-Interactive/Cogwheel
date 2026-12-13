@@ -862,7 +862,6 @@ static void analyzeInfix(Cog_Node *node, Context context)
 		node->retType = calloc(1, sizeof *node->retType);
 		Cog_Bank_handOff(node->retType);
 		node->retType->kind = COG_TYPE_FUNCTION;
-		node->retType->function.retType = node->infix.right->retType;
 		da_foreach(Cog_Node*, arg, &left->tuple)
 		{
 			if ((*arg)->funcParam.isVarArg)
@@ -881,6 +880,17 @@ static void analyzeInfix(Cog_Node *node, Context context)
 			da_append(&node->retType->function.args, info);
 		}
 		Cog_Bank_handOff(node->retType->function.args.items);
+		if (node->infix.funcRetType)
+		{
+			resolveAlias(context, &node->infix.funcRetType);
+			if (!Cog_Type_areCompatible(node->infix.funcRetType, node->infix.right->retType))
+			{
+				Cog_comptimeMessage(COG_MESSAGE_ERRORN, node->infix.right->pos,
+					"Function return value type doesn't match with function's signature");
+				return;
+			}
+		}
+		node->retType->function.retType = node->infix.right->retType;
 		// printf("%s\n", Cog_Type_toString(node->retType));
 		// fflush(stdout);
 	}

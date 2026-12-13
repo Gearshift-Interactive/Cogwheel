@@ -112,6 +112,7 @@ typedef struct Cog_Node {
 		struct {
 			struct Cog_Node *left, *right;
 			Cog_InfixType type;
+			Cog_Type *funcRetType;  // only for function declaration
 		} infix;
 		struct {
 			struct Cog_Node *assign;

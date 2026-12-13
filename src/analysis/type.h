@@ -48,7 +48,7 @@ typedef struct Cog_Type {
 				Cog_ArgInfo *items;
 				size_t count, capacity;
 			} args;
-			Cog_ArgInfo *varArgItem;
+			Cog_ArgInfo *varArgItem;  // why tf is this a pointer?
 			bool isNative;
 		} function;
 		struct {

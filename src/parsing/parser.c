@@ -959,8 +959,11 @@ static Cog_Node *parseExprTail(Cog_TokenStream *tokens, float parentBind, Cog_No
 	{
 		Cog_Token *op = Cog_TokenStream_peek(tokens);
 		if (isTailToken(op->type)) break;
-		if (left->type == COG_NODE_TUPLE && op->type != COG_TOKEN_ARROW)
-			compactTuple(&left);
+		if (
+			left->type == COG_NODE_TUPLE &&
+			op->type != COG_TOKEN_ARROW &&
+			op->type != COG_TOKEN_COLON
+		) compactTuple(&left);
 		if (op->type == COG_TOKEN_LBRACKET)
 		{
 			Cog_Token token = Cog_TokenStream_consume(tokens);
@@ -1005,6 +1008,19 @@ static Cog_Node *parseExprTail(Cog_TokenStream *tokens, float parentBind, Cog_No
 		}
 		else if (op->type == COG_TOKEN_COLON) // function parameter
 		{
+			if (left->type == COG_NODE_TUPLE || left->type == COG_NODE_PARAMETER)
+			{
+				Cog_TokenStream_consume(tokens);
+				Cog_Node *result = Cog_Node_makeRaw();
+				result->type = COG_NODE_INFIX;
+				result->infix.type = COG_INFIX_FUNC;
+				result->infix.left = left;
+				result->infix.funcRetType = parseType(tokens);
+				Cog_Token arrow = TokenStream_consumeExpect(tokens, COG_TOKEN_ARROW);
+				result->pos = arrow.pos;
+				result->infix.right = parseExpr(tokens, getBindingFor(arrow).right);
+				return result;
+			}
 			if (left->type != COG_NODE_SYMBOL)
 				Cog_comptimeMessage(COG_MESSAGE_ERROR, left->pos, "Invalid Syntax");
 			Cog_Node *result = parseFuncParam(tokens, left->symbol.token, false);
