@@ -13,9 +13,10 @@ There are 3 numeric data types:
 
 All of them are 64 bits long.
 Number literals are also typed:
-- `12 547 23`: int
+- `12i 547i 23i`: int
 - `12u 547u 23u`: uint
 - `12.4 547f 23.0f`: float
+- `12 547 23`: int by default, can be uint
 
 You can cast these types with classical C-style cast:
 - `(int)12u`: `12`
@@ -31,6 +32,7 @@ There are multiple infix math operations:
 All arithmetic infix operations can only be performed on two numbers of the same type:
 - `53u - 12u`: OK
 - `24.23 * 32.9f`: OK
+- `53 + 16u`: OK
 - `56u / 5.23f`: ERR
 
 ## Boolean
@@ -94,7 +96,7 @@ def somethingTheSequel = new [10u; 0u]; // uint[]
 Arrays are a sequence of values with fixed size.
 ```
 def testArray = new [ 5u; 12 ];
-exit testArray[2u];
+exit testArray[2];
 ```
 In this case all 5 elements of the array will be initialized with value of 12.
 You can also specify the exact init values of each element
@@ -103,7 +105,7 @@ def someArray = new [ 2u, 4u, 8u ];
 ```
 If you need to explicitly specify the type of array item, you can use `with` keyword:
 ```
-def someArray = new [ 2u, null, 8u ] with uint?;
+def someArray = new [ 2, null, 8 ] with uint?;
 ```
 You can also initialize arrays with no values, but this will require to specify the type of the item:
 ```
@@ -123,7 +125,7 @@ def numbers = numbers1 + numbers2;
 and repeated:
 ```
 def numbers1 = new [ 1, 2, 3 ];
-def numbers = numbers1 * 2u;
+def numbers = numbers1 * 2;
 // 1, 2, 3, 1, 2, 3
 ```
 `numbers` is a new array, with values from old ones shallowly copied. Old arrays are not modified.
@@ -298,7 +300,7 @@ def sum = (a: int, values: int...) -> {
     while i < #values
     {
         result = result + values[i];
-        i = i + 1u;
+        i = i + 1;
     };
     yield result;
 };
@@ -316,13 +318,13 @@ public def print = (strs: String...) -> {
     while j < #strs
     {
         def str = strs[j];
-        def mut i = 0u;
+        def mut i = 0;
         while i < #str
         {
             putChar(str[i]);
-            i = i + 1u;
+            i = i + 1;
         };
-        j = j + 1u;
+        j = j + 1;
     };
 };
 public def println = (strs: String...) -> {
@@ -330,7 +332,7 @@ public def println = (strs: String...) -> {
     while i < #strs
     {
         print(strs[i]);
-        i = i + 1u;
+        i = i + 1;
     };
     putChar('\n');
 };
@@ -380,7 +382,7 @@ public def slice = (source: string::String, from: uint, to: uint) -> /* ... */
 // main.cog
 import util;
 def src = "Hello, World!";
-string::print(util::slice(src, 0u, 4u));
+string::print(util::slice(src, 0, 4));
 ```
 With wildcard public import the given module also inherits imported symbols:
 ```
@@ -397,7 +399,7 @@ public def slice = (source: string::String, from: uint, to: uint) -> /* ... */
 // main.cog
 import util;
 def src = "Hello, World!";
-util::print(util::slice(src, 0u, 4u));
+util::print(util::slice(src, 0, 4));
 ```
 
 # `exit`
@@ -405,6 +407,6 @@ util::print(util::slice(src, 0u, 4u));
 `exit` keyword lets you immediately close the program with the given exit code.
 ```
 def var1: int = 12 + 24;
-def var2: uint = 100u - (uint)var1;
+def var2: uint = 100 - (uint)var1;
 exit (int)var2;
 ```

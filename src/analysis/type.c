@@ -30,6 +30,9 @@ Cog_Type COG_TYPE_STRING_OBJ = {
 		.underlying = &COG_TYPE_CHAR_OBJ,
 	},
 };
+Cog_Type COG_TYPE_UNIVERSAL_OBJ = {
+	.kind = COG_TYPE_UNIVERSAL,
+};
 static const char *TypeKind_toString(const Cog_TypeKind tk)
 {
 	switch (tk)
@@ -44,6 +47,7 @@ static const char *TypeKind_toString(const Cog_TypeKind tk)
 		case COG_TYPE_OPTION: return "?";
 		case COG_TYPE_FUNCTION: return "()";
 		case COG_TYPE_NAMESPACE: return "::";
+		case COG_TYPE_UNIVERSAL: return "untyped integer";
 	}
 	return "INVALID";
 }
@@ -105,6 +109,17 @@ bool Cog_Type_areCompatible(const Cog_Type *a, const Cog_Type *b)
 	// fflush(stdout);
 	if (!a || !b)
 		return false;
+	if (a->kind == COG_TYPE_UNIVERSAL || b->kind == COG_TYPE_UNIVERSAL)
+	{
+		const Cog_Type *other = a->kind == COG_TYPE_UNIVERSAL ? b : a;
+		if (other->kind == COG_TYPE_UNIVERSAL)
+			return true;
+		if (other->kind == COG_TYPE_INT || other->kind == COG_TYPE_UINT)
+			return true;
+		if (other->kind == COG_TYPE_OPTION)
+			return Cog_Type_areCompatible(&COG_TYPE_UNIVERSAL_OBJ, other->option.underlying);
+		return false;
+	}
 	if (
 		a->kind == COG_TYPE_ALIAS ||
 		b->kind == COG_TYPE_ALIAS ||
@@ -174,6 +189,7 @@ bool Cog_Type_isRef(const Cog_Type *t)
 #undef COG_X
 		case COG_TYPE_OPTION:
 		case COG_TYPE_FUNCTION:
+		case COG_TYPE_UNIVERSAL:
 			return false;
 		case COG_TYPE_ARRAY:
 			return true;

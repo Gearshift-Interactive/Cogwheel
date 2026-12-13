@@ -9,9 +9,9 @@ public def print = (strs: String...) -> {
         while i < #str
         {
             putChar(str[i]);
-            i = i + 1u;
+            i = i + 1;
         };
-        j = j + 1u;
+        j = j + 1;
     };
 };
 public def println = (strs: String...) -> {
@@ -19,7 +19,7 @@ public def println = (strs: String...) -> {
     while i < #strs
     {
         print(strs[i]);
-        i = i + 1u;
+        i = i + 1;
     };
     putChar('\n');
 };
@@ -29,7 +29,7 @@ public def panic = (message: String...) -> {
     while i < #message
     {
         print(message[i]);
-        i = i + 1u;
+        i = i + 1;
     };
     putChar('\n');
     exit 1;

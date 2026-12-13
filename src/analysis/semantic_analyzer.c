@@ -19,6 +19,7 @@ static bool isNodeFinal(Cog_Node *node)
 	{
 	case COG_NODE_NUMBER_LIT:
 	case COG_NODE_UNUMBER_LIT:
+	case COG_NODE_UNIVERSAL_NUMBER_LIT:
 	case COG_NODE_FNUMBER_LIT:
 	case COG_NODE_SYMBOL:
 	case COG_NODE_INFIX:
@@ -279,6 +280,258 @@ static void resolveAlias(Context context, Cog_Type **type)
 			{}
 	}
 }
+static bool isUniversalType(const Cog_Node *node)
+{
+	return node->retType == &COG_TYPE_UNIVERSAL_OBJ;
+}
+static Cog_Type *unwrapExpected(Cog_Type *expected)
+{
+	while (expected && expected->kind == COG_TYPE_OPTION)
+		expected = expected->option.underlying;
+	return expected;
+}
+static void specializeUniversalLiteral(Cog_Node *node, Cog_Type *expected)
+{
+	uint64_t value = node->universalLit.value;
+	if (expected == &COG_TYPE_INT_OBJ)
+	{
+		if (value > INT64_MAX)
+			Cog_comptimeMessage(COG_MESSAGE_ERRORN, node->pos,
+				"Integer literal doesn't fit in int");
+		node->type = COG_NODE_NUMBER_LIT;
+		node->numLit.value = (int64_t)value;
+		node->retType = &COG_TYPE_INT_OBJ;
+		return;
+	}
+	if (expected == &COG_TYPE_UINT_OBJ)
+	{
+		node->type = COG_NODE_UNUMBER_LIT;
+		node->unumLit.value = value;
+		node->retType = &COG_TYPE_UINT_OBJ;
+		return;
+	}
+	Cog_comptimeMessage(COG_MESSAGE_ERRORN, node->pos,
+		"Untyped integer literal can't be used as %s",
+		Cog_Type_toString(expected));
+}
+static void specializeNode(Context context, Cog_Node *node, Cog_Type *expected)
+{
+	if (!node || !expected)
+		return;
+	expected = unwrapExpected(expected);
+	if (expected->kind == COG_TYPE_UNIVERSAL)
+		return;
+	if (node->type == COG_NODE_UNIVERSAL_NUMBER_LIT)
+	{
+		specializeUniversalLiteral(node, expected);
+		return;
+	}
+	if (
+		node->type == COG_NODE_NEW &&
+		expected->kind == COG_TYPE_ARRAY
+	) {
+		Cog_Type *itemType = unwrapExpected(expected->array.underlying);
+		node->new.type = expected->array.underlying;
+		if (node->new.kind == COG_NEW_ARRAY)
+			da_foreach(Cog_Node*, item, &node->new.arrayItems)
+				if ((*item)->retType != &COG_TYPE_NULL_OBJ)
+					specializeNode(context, *item, itemType);
+		if (node->new.kind == COG_NEW_ARRAY_PLACEHOLDER)
+			specializeNode(context, node->new.arrayPlaceholder.placeholderValue, itemType);
+		if (node->retType && node->retType->kind == COG_TYPE_ARRAY)
+			node->retType->array.underlying = expected->array.underlying;
+		else
+			node->retType = expected;
+		return;
+	}
+	if (
+		node->type == COG_NODE_INFIX &&
+		node->infix.type == COG_INFIX_FUNC &&
+		expected->kind == COG_TYPE_FUNCTION
+	) {
+		specializeNode(context, node->infix.right, expected->function.retType);
+		if (node->retType && node->retType->kind == COG_TYPE_FUNCTION)
+			node->retType->function.retType = node->infix.right->retType;
+		return;
+	}
+	if (!isUniversalType(node))
+		return;
+	switch (node->type)
+	{
+	case COG_NODE_INFIX:
+		if (node->infix.type == COG_INFIX_ASSIGN)
+		{
+			specializeNode(context, node->infix.right, node->infix.left->retType);
+			node->retType = node->infix.right->retType;
+		}
+		else if (
+			node->infix.type == COG_INFIX_ADD ||
+			node->infix.type == COG_INFIX_SUB ||
+			node->infix.type == COG_INFIX_DIV ||
+			node->infix.type == COG_INFIX_MUL ||
+			node->infix.type == COG_INFIX_POW
+		) {
+			specializeNode(context, node->infix.left, expected);
+			specializeNode(context, node->infix.right, expected);
+			node->retType = expected;
+		}
+		break;
+	case COG_NODE_NEGATION:
+		if (expected == &COG_TYPE_UINT_OBJ)
+		{
+			Cog_comptimeMessage(COG_MESSAGE_ERRORN, node->pos,
+				"Can't negate an unsigned integer");
+			break;
+		}
+		specializeNode(context, node->negation.value, expected);
+		node->retType = expected;
+		break;
+	case COG_NODE_IF:
+		specializeNode(context, node->ifelse.truthy, expected);
+		specializeNode(context, node->ifelse.falsy, expected);
+		node->retType = expected;
+		break;
+	case COG_NODE_SCOPE:
+		specializeNode(context, node->scope.child, expected);
+		node->retType = expected;
+		break;
+	case COG_NODE_BLOCK:
+		da_foreach(Cog_Node*, child, &node->block)
+			if ((*child)->type == COG_NODE_YIELD || isUniversalType(*child))
+				specializeNode(context, *child, expected);
+		node->retType = expected;
+		break;
+	case COG_NODE_YIELD:
+		specializeNode(context, node->exit.value, expected);
+		node->retType = expected;
+		break;
+	case COG_NODE_UNWRAP:
+		if (
+			node->unwrap.value->retType &&
+			node->unwrap.value->retType->kind == COG_TYPE_OPTION &&
+			node->unwrap.value->retType->option.underlying == &COG_TYPE_UNIVERSAL_OBJ
+		)
+			node->unwrap.value->retType->option.underlying = expected;
+		node->retType = expected;
+		break;
+	default:
+		break;
+	}
+}
+static void defaultUniversal(Context context, Cog_Node *node)
+{
+	if (!node)
+		return;
+	if (node->type == COG_NODE_UNIVERSAL_NUMBER_LIT)
+	{
+		if (node->universalLit.value <= INT64_MAX)
+			specializeUniversalLiteral(node, &COG_TYPE_INT_OBJ);
+		else
+			specializeUniversalLiteral(node, &COG_TYPE_UINT_OBJ);
+		return;
+	}
+	if (
+		node->type == COG_NODE_NEW &&
+		node->retType &&
+		node->retType->kind == COG_TYPE_ARRAY
+	) {
+		Cog_Type *elementType = node->retType->array.underlying;
+		Cog_Type *itemType = NULL;
+		if (elementType == &COG_TYPE_UNIVERSAL_OBJ)
+		{
+			itemType = &COG_TYPE_INT_OBJ;
+			node->new.type = itemType;
+			node->retType->array.underlying = itemType;
+		}
+		else if (
+			elementType->kind == COG_TYPE_OPTION &&
+			elementType->option.underlying == &COG_TYPE_UNIVERSAL_OBJ
+		) {
+			elementType->option.underlying = &COG_TYPE_INT_OBJ;
+			itemType = &COG_TYPE_INT_OBJ;
+		}
+		else if (
+			elementType->kind == COG_TYPE_OPTION &&
+			(elementType->option.underlying == &COG_TYPE_INT_OBJ ||
+			 elementType->option.underlying == &COG_TYPE_UINT_OBJ)
+		)
+			itemType = elementType->option.underlying;
+		if (itemType)
+		{
+			if (node->new.kind == COG_NEW_ARRAY)
+				da_foreach(Cog_Node*, item, &node->new.arrayItems)
+					if ((*item)->retType != &COG_TYPE_NULL_OBJ)
+						specializeNode(context, *item, itemType);
+			if (node->new.kind == COG_NEW_ARRAY_PLACEHOLDER)
+				specializeNode(context, node->new.arrayPlaceholder.placeholderValue, itemType);
+			return;
+		}
+	}
+	if (
+		node->type == COG_NODE_INFIX &&
+		node->infix.type == COG_INFIX_FUNC
+	) {
+		defaultUniversal(context, node->infix.right);
+		if (node->retType && node->retType->kind == COG_TYPE_FUNCTION)
+			node->retType->function.retType = node->infix.right->retType;
+		return;
+	}
+	if (!isUniversalType(node))
+		return;
+	switch (node->type)
+	{
+	case COG_NODE_INFIX:
+		if (node->infix.type == COG_INFIX_ASSIGN)
+		{
+			defaultUniversal(context, node->infix.right);
+			node->retType = node->infix.right->retType;
+		}
+		else if (
+			node->infix.type == COG_INFIX_EQ ||
+			node->infix.type == COG_INFIX_NEQ ||
+			node->infix.type == COG_INFIX_GT ||
+			node->infix.type == COG_INFIX_LT ||
+			node->infix.type == COG_INFIX_EGT ||
+			node->infix.type == COG_INFIX_ELT
+		) {
+			defaultUniversal(context, node->infix.left);
+			defaultUniversal(context, node->infix.right);
+			node->retType = &COG_TYPE_BOOL_OBJ;
+		}
+		else
+		{
+			specializeNode(context, node->infix.left, &COG_TYPE_INT_OBJ);
+			specializeNode(context, node->infix.right, &COG_TYPE_INT_OBJ);
+			node->retType = &COG_TYPE_INT_OBJ;
+		}
+		break;
+	case COG_NODE_NEGATION:
+		specializeNode(context, node->negation.value, &COG_TYPE_INT_OBJ);
+		node->retType = &COG_TYPE_INT_OBJ;
+		break;
+	case COG_NODE_IF:
+		specializeNode(context, node->ifelse.truthy, &COG_TYPE_INT_OBJ);
+		if (node->ifelse.falsy)
+			specializeNode(context, node->ifelse.falsy, &COG_TYPE_INT_OBJ);
+		node->retType = &COG_TYPE_INT_OBJ;
+		break;
+	case COG_NODE_SCOPE:
+		defaultUniversal(context, node->scope.child);
+		node->retType = node->scope.child->retType;
+		break;
+	case COG_NODE_BLOCK:
+		da_foreach(Cog_Node*, child, &node->block)
+			defaultUniversal(context, *child);
+		node->retType = &COG_TYPE_INT_OBJ;
+		break;
+	case COG_NODE_YIELD:
+		defaultUniversal(context, node->exit.value);
+		node->retType = node->exit.value->retType;
+		break;
+	default:
+		break;
+	}
+}
 static void appendNamespaces(Nob_String_Builder *sb, Cog_Namespace *namespace)
 {
 	if (namespace->parent && namespace->parent->parent)
@@ -345,9 +598,16 @@ static void analyzeVarDecl(Cog_Node *node, Context context, bool public)
 	analyze(&node->var_decl.value, context);
 	node->retType = node->var_decl.value->retType;
 	if (node->var_decl.type)
+	{
 		resolveAlias(context, &node->var_decl.type);
+		specializeNode(context, node->var_decl.value, node->var_decl.type);
+	}
 	else
+	{
+		defaultUniversal(context, node->var_decl.value);
 		node->var_decl.type = node->var_decl.value->retType;
+	}
+	node->retType = node->var_decl.value->retType;
 	if (!Cog_Type_areCompatible(node->var_decl.type, node->var_decl.value->retType))
 		Cog_comptimeMessage(COG_MESSAGE_ERRORN, node->var_decl.value->pos,
 			"Can't assign a value of type \"%s\" to a variable of type \"%s\"",
@@ -475,6 +735,47 @@ static void analyzeInfix(Cog_Node *node, Context context)
 		analyze(&node->infix.right, context);
 	Cog_Node *left = node->infix.left;
 	Cog_Node *right = node->infix.right;
+	if (node->infix.type == COG_INFIX_ASSIGN)
+	{
+		specializeNode(context, right, left->retType);
+	}
+	else if (
+		node->infix.type == COG_INFIX_EQ ||
+		node->infix.type == COG_INFIX_NEQ ||
+		node->infix.type == COG_INFIX_GT ||
+		node->infix.type == COG_INFIX_LT ||
+		node->infix.type == COG_INFIX_EGT ||
+		node->infix.type == COG_INFIX_ELT
+	) {
+		if (isUniversalType(left) && isUniversalType(right))
+		{
+			specializeNode(context, left, &COG_TYPE_INT_OBJ);
+			specializeNode(context, right, &COG_TYPE_INT_OBJ);
+		}
+		else if (isUniversalType(left))
+			specializeNode(context, left, right->retType);
+		else if (isUniversalType(right))
+			specializeNode(context, right, left->retType);
+	}
+	else if (
+		node->infix.type == COG_INFIX_ADD ||
+		node->infix.type == COG_INFIX_SUB ||
+		node->infix.type == COG_INFIX_DIV ||
+		node->infix.type == COG_INFIX_POW
+	) {
+		if (isUniversalType(left) && isUniversalType(right))
+		{}
+		else if (isUniversalType(left))
+			specializeNode(context, left, right->retType);
+		else if (isUniversalType(right))
+			specializeNode(context, right, left->retType);
+	}
+	else if (
+		node->infix.type == COG_INFIX_MUL &&
+		left->retType->kind == COG_TYPE_ARRAY &&
+		isUniversalType(right)
+	)
+		specializeNode(context, right, &COG_TYPE_UINT_OBJ);
 	if (node->infix.type == COG_INFIX_ASSIGN)
 	{
 		node->retType = node->infix.right->retType;
@@ -675,6 +976,8 @@ static void analyzeInfix(Cog_Node *node, Context context)
 		node->retType = &COG_TYPE_UINT_OBJ;
 	else if (left->retType == &COG_TYPE_FLOAT_OBJ && right->retType == &COG_TYPE_FLOAT_OBJ)
 		node->retType = &COG_TYPE_FLOAT_OBJ;
+	else if (isUniversalType(left) && isUniversalType(right))
+		node->retType = &COG_TYPE_UNIVERSAL_OBJ;
 	else {
 		Cog_comptimeMessage(COG_MESSAGE_ERRORN, node->pos,
 			"Can't perform %s on %s and %s",
@@ -687,6 +990,7 @@ static void analyzeInfix(Cog_Node *node, Context context)
 static void analyzeCast(Cog_Node *node, Context context)
 {
 	analyze(&node->cast.value, context);
+	defaultUniversal(context, node->cast.value);
 	resolveAlias(context, &node->cast.target);
 	if (
 		node->cast.value->retType != &COG_TYPE_INT_OBJ &&
@@ -895,14 +1199,23 @@ static void analyzeNew(Cog_Node *node, Context context)
 	} break;
 	case COG_NEW_ARRAY: {
 		Cog_Type *activeType = node->new.type;
+		Cog_Type *expectedItem = activeType ? unwrapExpected(activeType) : NULL;
 		da_foreach(Cog_Node*, item, &node->new.arrayItems)
 		{
 			analyze(item, context);
+			if (expectedItem && (*item)->retType != &COG_TYPE_NULL_OBJ)
+				specializeNode(context, *item, expectedItem);
 			if (!activeType)
 			{
 				activeType = (*item)->retType;
 				continue;
 			}
+			if (
+				activeType != &COG_TYPE_UNIVERSAL_OBJ &&
+				isUniversalType(*item) &&
+				(*item)->retType != &COG_TYPE_NULL_OBJ
+			)
+				specializeNode(context, *item, activeType);
 			if ((*item)->retType == &COG_TYPE_NULL_OBJ)
 			{
 				if (activeType->kind == COG_TYPE_OPTION)
@@ -931,11 +1244,32 @@ static void analyzeNew(Cog_Node *node, Context context)
 					Cog_Type_toString((*item)->retType),
 					Cog_Type_toString(activeType));
 		}
+		if (
+			!node->new.type &&
+			activeType == &COG_TYPE_UNIVERSAL_OBJ
+		) {
+			Cog_Type *concreteType = NULL;
+			da_foreach(Cog_Node*, item, &node->new.arrayItems)
+				if ((*item)->retType != &COG_TYPE_UNIVERSAL_OBJ &&
+					(*item)->retType != &COG_TYPE_NULL_OBJ)
+				{
+					concreteType = (*item)->retType;
+					break;
+				}
+			if (concreteType)
+			{
+				da_foreach(Cog_Node*, item, &node->new.arrayItems)
+					if (isUniversalType(*item))
+						specializeNode(context, *item, concreteType);
+				activeType = concreteType;
+			}
+		}
 		if (!node->new.type)
 			node->new.type = activeType;
 	} break;
 	case COG_NEW_ARRAY_PLACEHOLDER: {
 		analyze(&node->new.arrayPlaceholder.itemCount, context);
+		specializeNode(context, node->new.arrayPlaceholder.itemCount, &COG_TYPE_UINT_OBJ);
 		analyze(&node->new.arrayPlaceholder.placeholderValue, context);
 		if (!node->new.type)
 		{
@@ -943,6 +1277,11 @@ static void analyzeNew(Cog_Node *node, Context context)
 				node->new.arrayPlaceholder.placeholderValue->retType;
 			break;
 		}
+		specializeNode(
+			context,
+			node->new.arrayPlaceholder.placeholderValue,
+			unwrapExpected(node->new.type)
+		);
 		if (!Cog_Type_areCompatible(
 			node->new.type,
 			node->new.arrayPlaceholder.placeholderValue->retType
@@ -972,6 +1311,7 @@ static void analyzeSubscript(Cog_Node *node, Context context)
 {
 	analyze(&node->subscript.value, context);
 	analyze(&node->subscript.index, context);
+	specializeNode(context, node->subscript.index, &COG_TYPE_UINT_OBJ);
 	if (node->subscript.index->retType != &COG_TYPE_UINT_OBJ)
 		Cog_comptimeMessage(COG_MESSAGE_ERRORN, node->subscript.index->pos,
 			"Subscript can't accept non-uint index");
@@ -1027,6 +1367,7 @@ static void analyzeCall(Cog_Node *node, Context context)
 		Cog_Type *expected = currentlyVarArg
 			? node->call.function->retType->function.varArgItem->type
 			: node->call.function->retType->function.args.items[i].type;
+		specializeNode(context, node->call.args->tuple.items[i], expected);
 		Cog_Type *got = node->call.args->tuple.items[i]->retType;
 		if (!Cog_Type_areCompatible(expected, got))
 		{
@@ -1058,6 +1399,10 @@ static void analyzeRealloc(Cog_Node *node, Context context)
 	analyze(&node->realloc.array, context);
 	analyze(&node->realloc.newSize, context);
 	analyze(&node->realloc.fillValue, context);
+	specializeNode(context, node->realloc.newSize, &COG_TYPE_UINT_OBJ);
+	if (node->realloc.array->retType->kind == COG_TYPE_ARRAY)
+		specializeNode(context, node->realloc.fillValue,
+			node->realloc.array->retType->array.underlying);
 	node->retType = Cog_Type_copy(node->realloc.array->retType);
 	if (node->realloc.array->retType->kind != COG_TYPE_ARRAY)
 		Cog_comptimeMessage(COG_MESSAGE_ERRORN, node->realloc.array->pos,
@@ -1079,6 +1424,16 @@ static void analyzeRealloc(Cog_Node *node, Context context)
 static void analyzeNumberLit(Cog_Node *node, Context context) {
 	NOB_UNUSED(context);
 	node->retType = &COG_TYPE_INT_OBJ;
+}
+static void analyzeUniversalNumberLit(Cog_Node *node, Context context) {
+	NOB_UNUSED(context);
+	node->retType = &COG_TYPE_UNIVERSAL_OBJ;
+}
+static Cog_Node_VisitResult finalizeUniversalNode(Cog_Node *node, void *userdata)
+{
+	Context context = {0};
+	defaultUniversal(context, node);
+	return (Cog_Node_VisitResult){ COG_NODE_VISIT_CONTINUE, userdata };
 }
 static void analyzeUNumberLit(Cog_Node *node, Context context) {
 	NOB_UNUSED(context);
@@ -1127,6 +1482,7 @@ static void analyzeSymbol(Cog_Node *node, Context context)
 static void analyzeExit(Cog_Node *node, Context context)
 {
 	analyze(&node->exit.value, context);
+	specializeNode(context, node->exit.value, &COG_TYPE_INT_OBJ);
 	node->retType = &COG_TYPE_VOID_OBJ;
 	if (node->exit.value->retType->kind != COG_TYPE_INT)
 		Cog_comptimeMessage(COG_MESSAGE_ERRORN, node->exit.value->pos,
@@ -1136,6 +1492,7 @@ static void analyzeNegation(Cog_Node *node, Context context)
 {
 	NOB_UNUSED(context);
 	analyze(&node->negation.value, context);
+	defaultUniversal(context, node->negation.value);
 	node->retType = node->negation.value->retType;
 	if (node->negation.value->retType->kind != COG_TYPE_INT &&
 		node->negation.value->retType->kind != COG_TYPE_FLOAT)
@@ -1222,6 +1579,7 @@ static void analyzeString(Cog_Node *node, Context context)
 static void analyzeToString(Cog_Node *node, Context context)
 {
 	analyze(&node->toString.value, context);
+	defaultUniversal(context, node->toString.value);
 	node->retType = &COG_TYPE_STRING_OBJ;
 	if (!(
 		node->toString.value->retType->kind == COG_TYPE_INT ||
@@ -1703,6 +2061,7 @@ static void analyzeImpl(Cog_Node *node, Context context)
 	{
 	case COG_NODE_NUMBER_LIT: analyzeNumberLit(node, context); break;
 	case COG_NODE_UNUMBER_LIT: analyzeUNumberLit(node, context); break;
+	case COG_NODE_UNIVERSAL_NUMBER_LIT: analyzeUniversalNumberLit(node, context); break;
 	case COG_NODE_FNUMBER_LIT: analyzeFNumberLit(node, context); break;
 	case COG_NODE_SYMBOL: analyzeSymbol(node, context); break;
 	case COG_NODE_BLOCK: analyzeBlock(node, context); break;
@@ -1769,6 +2128,7 @@ void Cog_analyze(Cog_Node **node, Cog_Globals *globals)
 		.namespace = Cog_Namespace_make(Cog_TokenPosition_fromString("root"), NULL),
 	};
 	*node = analyzeScope(*node, context);
+	Cog_Node_preOrderTraversal(*node, finalizeUniversalNode, NULL);
 #ifdef COG_DEBUG
 	printf("//// NAMESPACE TREE ////\n");
 	Cog_Namespace_print(context.namespace);

@@ -1,12 +1,12 @@
 # Core language
 
-- [ ] Base types
+- [x] Base types
 	- [x] `int`, `uint`, `float`
 	- [x] Number literals with postfixes (`u`, `f`)
 	- [x] Numeric casts
 	- [x] Unary minus
 	- [x] Basic arithmetic operators (`+`, `-`, `*`, `/`, `^`)
-	- [ ] Universal number literal
+	- [x] Universal number literal
 - [x] Booleans
 	- [x] `boolean` type
 	- [x] Logical operators

@@ -181,6 +181,11 @@ static Cog_Token Tokenizer_handleNumber(Tokenizer *this)
 		Tokenizer_advance(this);
 		type = COG_TOKEN_UNUMBER;
 	}
+	else if (curChar == 'i')
+	{
+		Tokenizer_advance(this);
+		type = COG_TOKEN_INUMBER;
+	}
 	else if (curChar == 'f')
 	{
 		Tokenizer_advance(this);

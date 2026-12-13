@@ -30,6 +30,7 @@ typedef enum {
 #define COG_NODE_TYPE  \
 	COG_X(NUMBER_LIT) \
 	COG_X(UNUMBER_LIT) \
+	COG_X(UNIVERSAL_NUMBER_LIT) \
 	COG_X(FNUMBER_LIT) \
 	COG_X(SYMBOL) \
 	COG_X(BLOCK) \
@@ -97,6 +98,7 @@ typedef struct Cog_Node {
 		} symbol;
 		struct { int64_t value; } numLit;
 		struct { uint64_t value; } unumLit;
+		struct { uint64_t value; } universalLit;
 		struct { double value; } floatLit;
 		struct {
 			struct Cog_Node **items;

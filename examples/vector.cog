@@ -9,10 +9,10 @@ def Vector4d = (x: float, y: float, z: float, w: float) -> new [x, y, z, w];
 def Vector_elementwise = (action: VectorAction ) -> (a: Vector, other: Vector...) -> {
     import util::{panic};
     def mut result = new [#a; 0f];
-    result[0u] = a[0u];
-    result[1u] = a[1u];
+    result[0] = a[0];
+    result[1] = a[1];
     def mut j = 0u;
-    if (#other < 1u)
+    if (#other < 1)
         panic("Elementwise operation on a single vector");
     while j < #other
     {
@@ -23,9 +23,9 @@ def Vector_elementwise = (action: VectorAction ) -> (a: Vector, other: Vector...
         while i < #a
         {
             result[i] = action(result[i], current[i]);
-            i = i + 1u;
+            i = i + 1;
         };
-        j = j + 1u;
+        j = j + 1;
     };
     yield result;
 };
@@ -39,11 +39,11 @@ def Vector_toString = (this: Vector) -> {
     while i < #this
     {
         result = result + $this[i] +
-            if (i == #this - 1u)
+            if (i == #this - 1)
                 ")"
             else
                 ", ";
-        i = i + 1u;
+        i = i + 1;
     };
     yield result;
 };
@@ -52,7 +52,7 @@ def vector1 = Vector2d(1.0, 0.5);
 def vector2 = Vector3d(0.5, 1.0,  0.75);
 def vector3 = Vector3d(1.0, 0.25, 0.75);
 def vector4 = Vector_add(vector2, vector3, vector3);
-def vector5 = Vector2d(vector4[0u], vector4[1u]);
+def vector5 = Vector2d(vector4[0], vector4[1]);
 def vector6 = Vector_add(vector1, vector5);
 
 def round = (i: float) -> if(i >= 0.5) (int)i + 1 else (int)i;

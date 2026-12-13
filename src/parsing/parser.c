@@ -138,8 +138,22 @@ static uint64_t parseUNumber(Cog_Token token)
 {
 	uint64_t result = 0;
 	for (size_t i = 0; i < token.pos.length; i++)
-		result = result * 10 + (*(token.pos.origin + token.pos.start + i) - '0');
+	{
+		uint64_t digit = *(token.pos.origin + token.pos.start + i) - '0';
+		if (result > (UINT64_MAX - digit) / 10)
+			Cog_comptimeMessage(COG_MESSAGE_ERROR, token.pos,
+				"Integer literal doesn't fit in uint");
+		result = result * 10 + digit;
+	}
 	return result;
+}
+static int64_t parseINumber(Cog_Token token)
+{
+	uint64_t value = parseUNumber(token);
+	if (value > INT64_MAX)
+		Cog_comptimeMessage(COG_MESSAGE_ERROR, token.pos,
+			"Integer literal doesn't fit in int");
+	return (int64_t)value;
 }
 static double parseFloat(Cog_Token token)
 {
@@ -234,14 +248,20 @@ static Cog_Node *parseAtom(Cog_TokenStream *tokens)
 	{
 		case COG_TOKEN_NUMBER: {
 			Cog_Node *node = Cog_Node_make(consumed.pos);
-			node->type = COG_NODE_NUMBER_LIT;
-			node->numLit.value = parseNumber(consumed);
+			node->type = COG_NODE_UNIVERSAL_NUMBER_LIT;
+			node->universalLit.value = parseUNumber(consumed);
 			return node;
 		}
 		case COG_TOKEN_UNUMBER: {
 			Cog_Node *node = Cog_Node_make(consumed.pos);
 			node->type = COG_NODE_UNUMBER_LIT;
 			node->unumLit.value = parseUNumber(consumed);
+			return node;
+		}
+		case COG_TOKEN_INUMBER: {
+			Cog_Node *node = Cog_Node_make(consumed.pos);
+			node->type = COG_NODE_NUMBER_LIT;
+			node->numLit.value = parseINumber(consumed);
 			return node;
 		}
 		case COG_TOKEN_FNUMBER: {
@@ -328,7 +348,7 @@ static bool isTailToken(Cog_TokenType tt)
 	for (size_t i = 0; i < ARRAY_LEN(TAIL_TOKENS); i++)
 		if (TAIL_TOKENS[i] == tt)
 			return true;
-	return tt > COG_TOKEN_KEYWORD_START || tt == COG_TOKEN_LBRACE;
+	return tt == COG_TOKEN_LBRACE;
 }
 static Cog_Node *parseExpr(Cog_TokenStream *tokens, float parentBind);
 // static Cog_Node *parseLvalue(Cog_TokenStream *tokens)

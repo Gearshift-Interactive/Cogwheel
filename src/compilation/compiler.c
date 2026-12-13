@@ -428,6 +428,9 @@ static size_t compileNode(Cog_ChunkBuilder *this, const Cog_Node *node, Context 
 		PUSH_OP(COG_OP_CLOAD_UINT);
 		PUSH_DATA(size_t, this->uintConsts.count - 1);
 		break;
+	case COG_NODE_UNIVERSAL_NUMBER_LIT:
+		COG_PANIC("Unresolved universal integer literal");
+		break;
 	case COG_NODE_FNUMBER_LIT:
 		da_append(&this->floatConsts, node->floatLit.value);
 		PUSH_OP(COG_OP_CLOAD_FLOAT);

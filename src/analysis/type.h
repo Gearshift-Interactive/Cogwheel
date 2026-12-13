@@ -22,6 +22,7 @@ typedef enum {
 	COG_TYPE_FUNCTION,
 	COG_TYPE_ALIAS,
 	COG_TYPE_NAMESPACE,
+	COG_TYPE_UNIVERSAL,
 } Cog_TypeKind;
 
 struct Cog_Type;
@@ -67,6 +68,7 @@ extern Cog_Type COG_TYPE_VOID_OBJ;
 extern Cog_Type COG_TYPE_NULL_OBJ;
 extern Cog_Type COG_TYPE_CHAR_OBJ;
 extern Cog_Type COG_TYPE_STRING_OBJ;
+extern Cog_Type COG_TYPE_UNIVERSAL_OBJ;
 
 const char *Cog_Type_toString(const Cog_Type *);
 bool Cog_Type_areCompatible(const Cog_Type *, const Cog_Type *);

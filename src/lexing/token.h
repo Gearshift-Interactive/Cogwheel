@@ -7,6 +7,7 @@
 	/* atoms */ \
 	COG_X(NUMBER) \
 	COG_X(UNUMBER) \
+	COG_X(INUMBER) \
 	COG_X(FNUMBER) \
 	COG_X(STRING) \
 	COG_X(SYMBOL) \

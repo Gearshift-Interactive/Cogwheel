@@ -6,12 +6,12 @@ def arrayPrettyPrint = (array: int?[]) -> {
     while i < #array
     {
         util::print("  ", $array[i]!,
-            if (i == #array - 1u)
+            if (i == #array - 1)
                 "\n"
             else
                 ",\n"
         );
-        i = i + 1u;
+        i = i + 1;
     };
     util::println("]");
 };
@@ -22,11 +22,11 @@ def arrayPrettyString = (array: int?[]) -> {
     while i < #array
     {
         result = result + "  " + $array[i]! +
-            if (i == #array - 1u)
+            if (i == #array - 1)
                 "\n"
             else
                 ",\n";
-        i = i + 1u;
+        i = i + 1;
     };
     result = result + "]\n";
     yield result;

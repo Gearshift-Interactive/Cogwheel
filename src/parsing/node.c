@@ -55,6 +55,9 @@ void Cog_Node_printImpl(const Cog_Node *node, const size_t indent)
 	case COG_NODE_UNUMBER_LIT:
 		printf("%"PRIu64"u", node->unumLit.value);
 		break;
+	case COG_NODE_UNIVERSAL_NUMBER_LIT:
+		printf("%"PRIu64, node->universalLit.value);
+		break;
 	case COG_NODE_FNUMBER_LIT:
 		printf("%ff", node->floatLit.value);
 		break;
@@ -450,6 +453,7 @@ static void Cog_Node_visitChildren(
 		break;
 	case COG_NODE_NUMBER_LIT:
 	case COG_NODE_UNUMBER_LIT:
+	case COG_NODE_UNIVERSAL_NUMBER_LIT:
 	case COG_NODE_FNUMBER_LIT:
 	case COG_NODE_SYMBOL:
 	case COG_NODE_TRUE_:
