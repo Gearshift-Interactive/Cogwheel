@@ -88,16 +88,25 @@ Cog_Type *Cog_ScopeInfo_getAliasType(Cog_ScopeInfo *this, const Cog_TokenPositio
 	}
 	return NULL;
 }
-void Cog_ScopeInfo_import(Cog_ScopeInfo *this, Cog_Namespace *namespace)
+void Cog_ScopeInfo_import(Cog_ScopeInfo *this, Cog_ImportInfo import)
 {
-	nob_da_append(&this->imports, namespace);
+	nob_da_append(&this->imports, import);
+}
+Cog_ImportInfo *Cog_ScopeInfo_findImport(Cog_ScopeInfo *this, const Cog_TokenPosition *name, Cog_ImportKind kind)
+{
+	for (Cog_ScopeInfo *current = this; current; current = current->parent)
+		nob_da_foreach(Cog_ImportInfo, import, &current->imports)
+			if (import->kind == kind && Cog_TokenPosition_eq(&import->name, name))
+				return import;
+	return NULL;
 }
 bool Cog_ScopeInfo_isImported(Cog_ScopeInfo *this, Cog_Namespace *namespace)
 {
 	for (const Cog_ScopeInfo *current = this; current; current = current->parent)
 	{
-		nob_da_foreach(Cog_Namespace *, import, &current->imports)
-			if (*import == namespace || Cog_Namespace_isChildSomewhere(*import, namespace))
+		nob_da_foreach(Cog_ImportInfo, import, &current->imports)
+			if (import->namespace == namespace ||
+				Cog_Namespace_isChildSomewhere(import->namespace, namespace))
 				return true;
 	}
 	return false;

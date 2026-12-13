@@ -112,11 +112,57 @@ static Cog_Module *resolveModulePath(Cog_Module *this, Cog_Node* path)
 			return *module;
 	return Cog_loadModule(sb.items);
 }
+static void appendImportPath(Nob_String_Builder *sb, Cog_ImportPath *path)
+{
+	for (size_t i = 0; i < path->count; i++)
+	{
+		if (i)
+			nob_sb_append_cstr(sb, "/");
+		Cog_TokenPosition tokenPos = path->items[i];
+		nob_sb_append_buf(sb, tokenPos.origin + tokenPos.start, tokenPos.length);
+	}
+}
+static Cog_Module *resolveImportTarget(Cog_Module *this, Cog_ImportPath *path)
+{
+	Nob_String_Builder sb = {0};
+	nob_da_append_many(&sb, this->filePath, strlen(this->filePath));
+	while (sb.count && sb.items[sb.count-1] != '/')
+		sb.count--;
+	appendImportPath(&sb, path);
+	nob_sb_append_cstr(&sb, ".cog");
+	nob_sb_append_null(&sb);
+	Cog_Bank_handOff(sb.items);
+	if (!nob_file_exists(sb.items))
+		return NULL;
+	nob_da_foreach(Cog_Module*, module, &Cog_allModules)
+		if (!strcmp((*module)->filePath, sb.items))
+			return *module;
+	return Cog_loadModule(sb.items);
+}
 static Cog_Node_VisitResult collectImport(Cog_Node *node, void *userdata)
 {
 	if (node->type != COG_NODE_IMPORT)
 		return (Cog_Node_VisitResult){ COG_NODE_VISIT_CONTINUE, userdata };
 	Cog_Module *this = userdata;
+	if (node->import.selective)
+	{
+		nob_da_foreach(Cog_ImportTarget, target, &node->import.targets)
+		{
+			Cog_Module *imported = resolveImportTarget(this, &target->path);
+			if (!imported)
+				continue;
+			bool present = false;
+			nob_da_foreach(Cog_Module*, module, &this->importedModules)
+				if (*module == imported)
+				{
+					present = true;
+					break;
+				}
+			if (!present)
+				nob_da_append(&this->importedModules, imported);
+		}
+		return (Cog_Node_VisitResult){ COG_NODE_VISIT_SKIP, userdata };
+	}
 	nob_da_append(&this->importedModules, resolveModulePath(this, node->import.value));
 	return (Cog_Node_VisitResult){ COG_NODE_VISIT_SKIP, userdata };
 }

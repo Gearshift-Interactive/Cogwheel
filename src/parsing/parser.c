@@ -64,7 +64,7 @@ static const float CALL_BINDING_POWER = 12.0f;
 // static const float UNWRAP_BINDING_POWER = 11.0f;
 static const Cog_TokenType TAIL_TOKENS[] = {
 	COG_TOKEN_SEMICOLON, COG_TOKEN_RPAREN, COG_TOKEN_ELSE, COG_TOKEN_RBRACKET, COG_TOKEN_COMMA, COG_TOKEN_RBRACE,
-	COG_TOKEN_WITH
+	COG_TOKEN_WITH, COG_TOKEN_AS
 };
 static const Cog_TokenType ATOMIC_TYPE_TOKENS[] = {
 	COG_TOKEN_INT_T, COG_TOKEN_UINT_T, COG_TOKEN_FLOAT_T, COG_TOKEN_BOOL_T, COG_TOKEN_VOID, COG_TOKEN_CHAR_T
@@ -555,6 +555,80 @@ static Cog_Node *parseTuple
 	result->tuple.capacity = exprs.capacity;
 	return result;
 }
+static Cog_Node *makeSymbolNode(Cog_TokenPosition pos)
+{
+	Cog_Node *result = Cog_Node_make(pos);
+	result->type = COG_NODE_SYMBOL;
+	result->symbol.token = (Cog_Token){
+		.type = COG_TOKEN_SYMBOL,
+		.pos = pos,
+	};
+	return result;
+}
+static Cog_Node *makeImportPath(const Cog_TokenPosition *path, size_t count)
+{
+	Cog_Node *result = makeSymbolNode(path[count - 1]);
+	for (size_t i = count - 1; i-- > 0;)
+	{
+		Cog_Node *left = makeSymbolNode(path[i]);
+		Cog_Node *infix = Cog_Node_make(left->pos);
+		infix->type = COG_NODE_INFIX;
+		infix->infix.type = COG_INFIX_NAMESPACE;
+		infix->infix.left = left;
+		infix->infix.right = result;
+		result = infix;
+	}
+	return result;
+}
+static void parseImportSelections(
+	Cog_TokenStream *tokens,
+	Cog_TokenPosition *parentPath,
+	size_t parentCount,
+	Cog_ImportTargetList *targets
+) {
+	do {
+		Cog_Token name = TokenStream_consumeExpect(tokens, COG_TOKEN_SYMBOL);
+		if (Cog_TokenStream_peek(tokens)->type == COG_TOKEN_AS)
+			Cog_comptimeMessage(COG_MESSAGE_ERROR, Cog_TokenStream_peek(tokens)->pos,
+				"Can't alias a selectively imported item");
+		Cog_ImportPath path = {0};
+		for (size_t i = 0; i < parentCount; i++)
+			da_append(&path, parentPath[i]);
+		da_append(&path, name.pos);
+		if (
+			Cog_TokenStream_peek(tokens)->type == COG_TOKEN_NP_ACCESS &&
+			Cog_TokenStream_peekForward(tokens, 1)->type == COG_TOKEN_LBRACE
+		)
+			Cog_TokenStream_consume(tokens);
+		if (Cog_TokenStream_peek(tokens)->type == COG_TOKEN_LBRACE)
+		{
+			Cog_TokenStream_consume(tokens);
+			Cog_ImportTarget target = {
+				.path = path,
+				.isNamespace = true,
+			};
+			da_append(targets, target);
+			parseImportSelections(tokens, path.items, path.count, targets);
+			TokenStream_consumeExpect(tokens, COG_TOKEN_RBRACE);
+		}
+		else
+		{
+			Cog_ImportTarget target = {
+				.path = path,
+				.isNamespace = false,
+			};
+			da_append(targets, target);
+		}
+		if (Cog_TokenStream_peek(tokens)->type == COG_TOKEN_COMMA)
+		{
+			Cog_TokenStream_consume(tokens);
+			if (Cog_TokenStream_peek(tokens)->type == COG_TOKEN_RBRACE)
+				break;
+			continue;
+		}
+		break;
+	} while (true);
+}
 static Cog_Node *parseExprHead(Cog_TokenStream *tokens)
 {
 	Cog_Token *peek = Cog_TokenStream_peek(tokens);
@@ -780,8 +854,45 @@ parseWith:
 	{
 		Cog_Node *result = Cog_Node_make(Cog_TokenStream_consume(tokens).pos);
 		result->type = COG_NODE_IMPORT;
-		result->public.value = parseExpr(tokens, 0);
-		compactTuple(&result->public.value);
+		Cog_ImportPath path = {0};
+		Cog_Token first = TokenStream_consumeExpect(tokens, COG_TOKEN_SYMBOL);
+		da_append(&path, first.pos);
+		bool selective = false;
+		while (Cog_TokenStream_peek(tokens)->type == COG_TOKEN_NP_ACCESS)
+		{
+			Cog_TokenStream_consume(tokens);
+			if (Cog_TokenStream_peek(tokens)->type == COG_TOKEN_LBRACE)
+			{
+				selective = true;
+				Cog_ImportTarget baseTarget = {
+					.path = path,
+					.isNamespace = true,
+				};
+				da_append(&result->import.targets, baseTarget);
+				Cog_TokenStream_consume(tokens);
+				parseImportSelections(tokens, path.items, path.count, &result->import.targets);
+				TokenStream_consumeExpect(tokens, COG_TOKEN_RBRACE);
+				break;
+			}
+			da_append(&path, TokenStream_consumeExpect(tokens, COG_TOKEN_SYMBOL).pos);
+		}
+		if (selective)
+			result->import.selective = true;
+		else
+		{
+			result->import.value = makeImportPath(path.items, path.count);
+			free(path.items);
+		}
+		if (Cog_TokenStream_peek(tokens)->type == COG_TOKEN_AS)
+		{
+			if (selective)
+				Cog_comptimeMessage(COG_MESSAGE_ERROR, Cog_TokenStream_peek(tokens)->pos,
+					"Can't alias a selective import");
+			Cog_TokenStream_consume(tokens);
+			result->import.alias =
+				TokenStream_consumeExpect(tokens, COG_TOKEN_SYMBOL).pos;
+			result->import.hasAlias = true;
+		}
 		return result;
 	}
 	return parseAtom(tokens);

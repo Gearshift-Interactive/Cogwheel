@@ -68,6 +68,7 @@ static const SymbolInfo KEYWORDS[] = {
 	// { "realloc", COG_TOKEN_REALLOC },  // im not sure what i want to do with this yet
 	{ "public", COG_TOKEN_PUBLIC },
 	{ "import", COG_TOKEN_IMPORT },
+	{ "as", COG_TOKEN_AS },
 };
 static const char LETTERS[] = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ_";
 static const char LETTERS_AND_NUMBERS[] =

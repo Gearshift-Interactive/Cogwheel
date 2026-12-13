@@ -27,6 +27,15 @@ static void printIndent(const size_t indent)
 	for (size_t i = 0; i < indent; i++)
 		printf("    ");
 }
+static void printImportPath(const Cog_ImportPath *path)
+{
+	for (size_t i = 0; i < path->count; i++)
+	{
+		if (i)
+			printf("::");
+		Cog_TokenPosition_print(path->items[i]);
+	}
+}
 void Cog_Node_printImpl(const Cog_Node *node, const size_t indent)
 {
 	if (node->unreachable)
@@ -100,7 +109,32 @@ void Cog_Node_printImpl(const Cog_Node *node, const size_t indent)
 		goto single;
 	case COG_NODE_IMPORT:
 		printf("(import\n");
-		goto single;
+		if (node->import.selective)
+		{
+			nob_da_foreach(Cog_ImportTarget, target, &node->import.targets)
+			{
+				printIndent(indent + 1);
+				printf(target->isNamespace ? "namespace " : "item ");
+				printImportPath(&target->path);
+				printf("\n");
+			}
+		}
+		else
+		{
+			printIndent(indent + 1);
+			Cog_Node_printImpl(node->import.value, indent + 1);
+			printf("\n");
+			if (node->import.hasAlias)
+			{
+				printIndent(indent + 1);
+				printf("as ");
+				Cog_TokenPosition_print(node->import.alias);
+				printf("\n");
+			}
+		}
+		printIndent(indent);
+		printf(")");
+		break;
 	case COG_NODE_NAMESPACE:
 		printf("(namespace %.*s\n",
 			(int) node->namespace.name.length,
@@ -349,9 +383,12 @@ static void Cog_Node_visitChildren(
 	case COG_NODE_CHECK:
 	case COG_NODE_TOSTRING:
 	case COG_NODE_PUBLIC:
-	case COG_NODE_IMPORT:
 	case COG_NODE_NAMESPACE:
 		traversalFunction(node->exit.value, callback, userdata);
+		break;
+	case COG_NODE_IMPORT:
+		if (node->import.value)
+			traversalFunction(node->import.value, callback, userdata);
 		break;
 	case COG_NODE_INFIX:
 	case COG_NODE_SUBSCRIPT:
@@ -453,6 +490,14 @@ static Cog_Node_VisitResult freeCallback(Cog_Node *node, void *userdata)
 		free(node->tuple.items);
 	else if (node->type == COG_NODE_STRING)
 		free(node->stringLit.items);
+	else if (node->type == COG_NODE_IMPORT)
+	{
+		nob_da_foreach(Cog_ImportTarget, target, &node->import.targets)
+			if (target->path.items)
+				free(target->path.items);
+		if (node->import.targets.items)
+			free(node->import.targets.items);
+	}
 	free((void*)node);
 	return (Cog_Node_VisitResult){ COG_NODE_VISIT_CONTINUE };
 }

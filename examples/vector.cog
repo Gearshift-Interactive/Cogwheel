@@ -1,4 +1,4 @@
-import util;
+import util::{println};
 
 alias Vector = float[];
 alias VectorAction = float(float, float);
@@ -7,17 +7,18 @@ def Vector2d = (x: float, y: float) -> new [x, y];
 def Vector3d = (x: float, y: float, z: float) -> new [x, y, z];
 def Vector4d = (x: float, y: float, z: float, w: float) -> new [x, y, z, w];
 def Vector_elementwise = (action: VectorAction ) -> (a: Vector, other: Vector...) -> {
+    import util::{panic};
     def mut result = new [#a; 0f];
     result[0u] = a[0u];
     result[1u] = a[1u];
     def mut j = 0u;
     if (#other < 1u)
-        util::panic("Elementwise operation on a single vector");
+        panic("Elementwise operation on a single vector");
     while (j < #other)
     {
         def current = other[j];
         if (#a != #current)
-            util::panic("Elementwise operation on differently sized vectors");
+            panic("Elementwise operation on differently sized vectors");
         def mut i = 0u;
         while (i < #a)
         {
@@ -56,9 +57,9 @@ def vector6 = Vector_add(vector1, vector5);
 
 def round = (i: float) -> if(i >= 0.5) (int)i + 1 else (int)i;
 
-util::println("1 - ", Vector_toString(vector1));
-util::println("2 - ", Vector_toString(vector2));
-util::println("3 - ", Vector_toString(vector3));
-util::println("4 - ", Vector_toString(vector4));
-util::println("5 - ", Vector_toString(vector5));
-util::println("6 - ", Vector_toString(vector6));
+println("1 - ", Vector_toString(vector1));
+println("2 - ", Vector_toString(vector2));
+println("3 - ", Vector_toString(vector3));
+println("4 - ", Vector_toString(vector4));
+println("5 - ", Vector_toString(vector5));
+println("6 - ", Vector_toString(vector6));

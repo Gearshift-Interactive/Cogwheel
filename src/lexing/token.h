@@ -69,6 +69,7 @@
 	COG_X(REALLOC) \
 	COG_X(PUBLIC) \
 	COG_X(IMPORT) \
+	COG_X(AS) \
 
 
 typedef enum {

@@ -142,11 +142,15 @@ static Cog_Namespace *searchAccessibleNamespace(
 	if (result || !visitParents)
 		return result;
 	for (const Cog_ScopeInfo *current = scope; current; current = current->parent)
-		nob_da_foreach(Cog_Namespace *, import, &current->imports)
+		nob_da_foreach(Cog_ImportInfo, import, &current->imports)
 		{
-			if (Cog_TokenPosition_eq(&(*import)->name, &name))
-				return *import;
-			Cog_Namespace *child = Cog_Namespace_searchChild(*import, name, false);
+			if (import->kind != COG_IMPORT_NAMESPACE)
+				continue;
+			if (Cog_TokenPosition_eq(&import->name, &name))
+				return import->namespace;
+			if (import->isAlias)
+				continue;
+			Cog_Namespace *child = Cog_Namespace_searchChild(import->namespace, name, false);
 			if (child)
 				return child;
 		}
@@ -240,6 +244,13 @@ static void resolveAlias(Context context, Cog_Type **type)
 			if (Cog_ScopeInfo_aliasExists(context.scope, &name))
 			{
 				*type = Cog_ScopeInfo_getAliasType(context.scope, &name);
+				break;
+			}
+			Cog_ImportInfo *import =
+				Cog_ScopeInfo_findImport(context.scope, &name, COG_IMPORT_ALIAS);
+			if (import)
+			{
+				*type = import->type;
 				break;
 			}
 			Cog_Namespace *found = Cog_Namespace_searchAlias(context.namespace, name);
@@ -1022,22 +1033,29 @@ static void analyzeSymbol(Cog_Node *node, Context context)
 {
 	if (!Cog_ScopeInfo_isVarPresent(context.scope, &node->symbol.token.pos))
 	{
-		Cog_Namespace *foundIn =
-			Cog_Namespace_searchItem(context.namespace, node->symbol.token.pos);
-		if (!foundIn)
+		Cog_ImportInfo *import =
+			Cog_ScopeInfo_findImport(context.scope, &node->symbol.token.pos, COG_IMPORT_VALUE);
+		if (import)
+			node->symbol.token.pos = import->qualified;
+		else
 		{
-			Cog_comptimeMessage(COG_MESSAGE_ERRORN, node->symbol.token.pos,
-				"Undefined variable");
-			node->retType = &COG_TYPE_VOID_OBJ;
-			return;
+			Cog_Namespace *foundIn =
+				Cog_Namespace_searchItem(context.namespace, node->symbol.token.pos);
+			if (!foundIn)
+			{
+				Cog_comptimeMessage(COG_MESSAGE_ERRORN, node->symbol.token.pos,
+					"Undefined variable");
+				node->retType = &COG_TYPE_VOID_OBJ;
+				return;
+			}
+			Nob_String_Builder sb = {0};
+			appendNamespaces(&sb, foundIn);
+			Cog_TokenPosition oldName = node->symbol.token.pos;
+			nob_sb_append_buf(&sb, oldName.origin + oldName.start, (int)oldName.length);
+			nob_sb_append_null(&sb);
+			Cog_Bank_handOff(sb.items);
+			node->symbol.token.pos = Cog_TokenPosition_fromString(sb.items);
 		}
-		Nob_String_Builder sb = {0};
-		appendNamespaces(&sb, foundIn);
-		Cog_TokenPosition oldName = node->symbol.token.pos;
-		nob_sb_append_buf(&sb, oldName.origin + oldName.start, (int)oldName.length);
-		nob_sb_append_null(&sb);
-		Cog_Bank_handOff(sb.items);
-		node->symbol.token.pos = Cog_TokenPosition_fromString(sb.items);
 	}
 	size_t varIndex = Cog_ScopeInfo_getVarIndex(context.scope, &node->symbol.token.pos);
 	size_t varDepth = Cog_ScopeInfo_getVarDepth(context.scope, &node->symbol.token.pos);
@@ -1279,12 +1297,158 @@ static void analyzeNamespaceAccess(Cog_Node **node, Context context)
 	*node = result;
 	analyze(node, context);
 }
+static Cog_Namespace *resolveImportPath(Context context, Cog_ImportPath *path, size_t count)
+{
+	if (!count)
+		return NULL;
+	Cog_Namespace *current =
+		searchAccessibleNamespace(context.scope, context.namespace, path->items[0], true);
+	if (!current)
+		return NULL;
+	for (size_t i = 1; i < count; i++)
+	{
+		current = Cog_Namespace_searchChild(current, path->items[i], false);
+		if (!current)
+			return NULL;
+	}
+	return current;
+}
+static void importNamespace(Context context, Cog_Namespace *namespace)
+{
+	nob_da_foreach(Cog_ImportInfo, import, &context.scope->imports)
+		if (import->kind == COG_IMPORT_NAMESPACE &&
+			import->namespace == namespace &&
+			Cog_TokenPosition_eq(&import->name, &namespace->name))
+			return;
+	Cog_ImportInfo import = {
+		.kind = COG_IMPORT_NAMESPACE,
+		.name = namespace->name,
+		.namespace = namespace,
+	};
+	Cog_ScopeInfo_import(context.scope, import);
+}
+static bool hasImportBinding(Cog_ScopeInfo *scope, Cog_TokenPosition name, Cog_ImportKind kind)
+{
+	nob_da_foreach(Cog_ImportInfo, import, &scope->imports)
+		if (import->kind == kind && Cog_TokenPosition_eq(&import->name, &name))
+			return true;
+	return false;
+}
+static void importValue(Context context, Cog_Namespace *namespace, Cog_TokenPosition name)
+{
+	if (hasImportBinding(context.scope, name, COG_IMPORT_VALUE))
+	{
+		Cog_comptimeMessage(COG_MESSAGE_ERRORN, name,
+			"Import name %s already exists",
+			Cog_TokenPosition_toString(&name));
+		return;
+	}
+	Nob_String_Builder sb = {0};
+	appendNamespaces(&sb, namespace);
+	nob_sb_append_buf(&sb, name.origin + name.start, name.length);
+	nob_sb_append_null(&sb);
+	Cog_Bank_handOff(sb.items);
+	Cog_ImportInfo import = {
+		.kind = COG_IMPORT_VALUE,
+		.name = name,
+		.namespace = namespace,
+		.qualified = Cog_TokenPosition_fromString(sb.items),
+	};
+	Cog_ScopeInfo_import(context.scope, import);
+}
+static void importAlias(Context context, Cog_Namespace *namespace, Cog_TokenPosition name, Cog_Type *type)
+{
+	if (hasImportBinding(context.scope, name, COG_IMPORT_ALIAS))
+	{
+		Cog_comptimeMessage(COG_MESSAGE_ERRORN, name,
+			"Import name %s already exists",
+			Cog_TokenPosition_toString(&name));
+		return;
+	}
+	Cog_ImportInfo import = {
+		.kind = COG_IMPORT_ALIAS,
+		.name = name,
+		.namespace = namespace,
+		.type = type,
+	};
+	Cog_ScopeInfo_import(context.scope, import);
+}
+static void analyzeSelectiveImport(Cog_Node *node, Context context)
+{
+	nob_da_foreach(Cog_ImportTarget, target, &node->import.targets)
+	{
+		Cog_Namespace *namespace =
+			resolveImportPath(context, &target->path, target->path.count);
+		if (namespace)
+		{
+			importNamespace(context, namespace);
+			continue;
+		}
+		if (target->isNamespace)
+		{
+			Cog_comptimeMessage(COG_MESSAGE_ERRORN,
+				target->path.items[target->path.count - 1],
+				"Undefined namespace");
+			continue;
+		}
+		Cog_Namespace *parent =
+			resolveImportPath(context, &target->path, target->path.count - 1);
+		if (!parent)
+		{
+			Cog_comptimeMessage(COG_MESSAGE_ERRORN,
+				target->path.items[target->path.count - 1],
+				"Undefined namespace");
+			continue;
+		}
+		importNamespace(context, parent);
+		Cog_TokenPosition name = target->path.items[target->path.count - 1];
+		bool found = false;
+		Cog_AliasInfo *alias = Cog_Namespace_searchAliasData(parent, name);
+		if (alias)
+		{
+			importAlias(context, parent, name, alias->type);
+			found = true;
+		}
+		if (Cog_Namespace_searchItemData(parent, name))
+		{
+			importValue(context, parent, name);
+			found = true;
+		}
+		if (!found)
+			Cog_comptimeMessage(COG_MESSAGE_ERRORN, name,
+				"Undefined public item");
+	}
+}
 static void analyzeImport(Cog_Node *node, Context context)
 {
+	if (node->import.selective)
+	{
+		analyzeSelectiveImport(node, context);
+		node->retType = &COG_TYPE_VOID_OBJ;
+		return;
+	}
 	Cog_Namespace *foundNamespace;
 	if (!(foundNamespace = isValidNamespace(node->import.value, context.scope, context.namespace, true, true)))
 		return;
-	Cog_ScopeInfo_import(context.scope, foundNamespace);
+	if (node->import.hasAlias)
+	{
+		nob_da_foreach(Cog_ImportInfo, import, &context.scope->imports)
+			if (import->kind == COG_IMPORT_NAMESPACE &&
+				Cog_TokenPosition_eq(&import->name, &node->import.alias))
+			{
+				Cog_comptimeMessage(COG_MESSAGE_ERRORN, node->import.alias,
+					"Namespace alias %s already exists",
+					Cog_TokenPosition_toString(&node->import.alias));
+				return;
+			}
+	}
+	Cog_ImportInfo import = {
+		.kind = COG_IMPORT_NAMESPACE,
+		.name = node->import.hasAlias ? node->import.alias : foundNamespace->name,
+		.namespace = foundNamespace,
+		.isAlias = node->import.hasAlias,
+	};
+	Cog_ScopeInfo_import(context.scope, import);
 	node->retType = &COG_TYPE_VOID_OBJ;
 }
 static void analyzeImpl(Cog_Node *node, Context context)

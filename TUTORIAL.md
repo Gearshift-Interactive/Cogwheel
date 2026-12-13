@@ -336,12 +336,26 @@ public def println = (strs: String...) -> {
 ```
 // main.cog
 import string;
-string::println("Hello, World!");
+string::println("hello, world!");
 ```
 In this example module `main.cog` imports `string.cog` module with `import` keyword. In `string.cog`
 functions `print` and `println` are declared `public`, that means, that they can be accessed from
 outside of this module. All imported modules are namespaced, so you need to prefix modules public
 values with it's name.
+
+You can also import a module with a pseudoname:
+```
+// main.cog
+import string as str;
+str::println("Hello, World!");
+```
+Or you can import items selectively:
+```
+// main.cog
+import string::{println, /* ... */};
+println("hello, world!");
+```
+
 
 # `exit`
 

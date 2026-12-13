@@ -70,6 +70,21 @@ typedef enum {
 #undef COG_X
 } Cog_NodeType;
 
+typedef struct {
+	Cog_TokenPosition *items;
+	size_t count, capacity;
+} Cog_ImportPath;
+
+typedef struct {
+	Cog_ImportPath path;
+	bool isNamespace;
+} Cog_ImportTarget;
+
+typedef struct {
+	Cog_ImportTarget *items;
+	size_t count, capacity;
+} Cog_ImportTargetList;
+
 typedef struct Cog_Node {
 	Cog_NodeType type;
 	union {
@@ -102,7 +117,14 @@ typedef struct Cog_Node {
 		struct {
 			struct Cog_Node *value;
 		} exit, negation, yield, not, loopBreak, sizeOf, unwrap, check,
-		toString, public, import;
+		toString, public;
+		struct {
+			struct Cog_Node *value;
+			Cog_TokenPosition alias;
+			bool hasAlias;
+			Cog_ImportTargetList targets;
+			bool selective;
+		} import;
 		struct {
 			struct Cog_Node *value;
 			Cog_Type *target;

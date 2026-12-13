@@ -77,7 +77,8 @@
 	- [x] AST amalgamation
 	- [x] Transitive imports fix
 	- [x] Modules in folders
-	- [ ] Module pseudonames
+	- [x] Module pseudonames
+	- [x] Selective import
 	- [ ] Public imports
 	- [ ] Additional linkage
 - [ ] Namespaces
