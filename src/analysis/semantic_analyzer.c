@@ -120,55 +120,141 @@ static Cog_Node *analyzeScope(Cog_Node *node, Context context)
 	free(scope);
 	return result;
 }
-static void clampAliasNamespace(Cog_Type *type)
+typedef struct {
+	Cog_TokenPosition *items;
+	size_t count, capacity;
+} Cog_TokenPositionList;
+
+static bool isNamespaceAccessible(Context context, Cog_Namespace *namespace)
 {
-	if (type->namespace.left->kind == COG_TYPE_NAMESPACE)
-		clampAliasNamespace(type->namespace.left);
-	if (type->namespace.left->kind != COG_TYPE_ALIAS || type->namespace.right->kind != COG_TYPE_ALIAS)
-		COG_PANIC("Can't clamp this alias namespace");
-	type->kind = COG_TYPE_ALIAS;
-	Nob_String_Builder sb = {0};
-	Cog_TokenPosition left = type->namespace.left->alias.name.pos;
-	Cog_TokenPosition right = type->namespace.right->alias.name.pos;
-	nob_sb_append_buf(&sb, left.origin + left.start, left.length);
-	nob_sb_append_cstr(&sb, "::");
-	nob_sb_append_buf(&sb, right.origin + right.start, right.length);
-	nob_sb_append_null(&sb);
-	Cog_TokenPosition result = Cog_TokenPosition_fromStringBuilder(&sb);
-	Cog_Bank_handOff(sb.items);
-	type->alias.name = (Cog_Token){
-		.pos = result,
-	};
+	for (Cog_Namespace *current = context.namespace; current; current = current->parent)
+		if (current == namespace)
+			return true;
+	return Cog_ScopeInfo_isImported(context.scope, namespace);
 }
-static void resolveAlias(Cog_ScopeInfo *scope, Cog_Type **type)
+static Cog_Namespace *searchAccessibleNamespace(
+	Cog_ScopeInfo *scope,
+	Cog_Namespace *currentNamespace,
+	Cog_TokenPosition name,
+	bool visitParents
+) {
+	Cog_Namespace *result = Cog_Namespace_searchChild(currentNamespace, name, visitParents);
+	if (result || !visitParents)
+		return result;
+	for (const Cog_ScopeInfo *current = scope; current; current = current->parent)
+		nob_da_foreach(Cog_Namespace *, import, &current->imports)
+		{
+			if (Cog_TokenPosition_eq(&(*import)->name, &name))
+				return *import;
+			Cog_Namespace *child = Cog_Namespace_searchChild(*import, name, false);
+			if (child)
+				return child;
+		}
+	return NULL;
+}
+static bool collectAliasTypeSegments(Cog_Type *type, Cog_TokenPositionList *segments)
+{
+	if (type->kind == COG_TYPE_ALIAS)
+	{
+		da_append(segments, type->alias.name.pos);
+		return true;
+	}
+	if (type->kind == COG_TYPE_NAMESPACE)
+		return collectAliasTypeSegments(type->namespace.left, segments)
+			&& collectAliasTypeSegments(type->namespace.right, segments);
+	return false;
+}
+static void resolveAliasNamespace(Context context, Cog_Type **type)
+{
+	Cog_TokenPositionList segments = {0};
+	if (!collectAliasTypeSegments(*type, &segments) || segments.count < 2)
+	{
+		if (segments.count)
+			Cog_comptimeMessage(COG_MESSAGE_ERRORN, segments.items[0],
+				"Invalid type namespace");
+		*type = &COG_TYPE_VOID_OBJ;
+		goto cleanup;
+	}
+	Cog_Namespace *current =
+		searchAccessibleNamespace(context.scope, context.namespace,
+			segments.items[0], true);
+	if (!current)
+	{
+		Cog_comptimeMessage(COG_MESSAGE_ERRORN, segments.items[0],
+			"Unknown type");
+		*type = &COG_TYPE_VOID_OBJ;
+		goto cleanup;
+	}
+	for (size_t i = 1; i + 1 < segments.count; i++)
+	{
+		current = Cog_Namespace_searchChild(current, segments.items[i], false);
+		if (!current)
+		{
+			Cog_comptimeMessage(COG_MESSAGE_ERRORN, segments.items[i],
+				"Unknown namespace");
+			*type = &COG_TYPE_VOID_OBJ;
+			goto cleanup;
+		}
+	}
+	if (!isNamespaceAccessible(context, current))
+	{
+		Cog_comptimeMessage(COG_MESSAGE_ERRORN, segments.items[0],
+			"Undefined namespace");
+		*type = &COG_TYPE_VOID_OBJ;
+		goto cleanup;
+	}
+	Cog_AliasInfo *alias =
+		Cog_Namespace_searchAliasData(current, segments.items[segments.count - 1]);
+	if (!alias)
+	{
+		Cog_comptimeMessage(COG_MESSAGE_ERRORN,
+			segments.items[segments.count - 1], "Unknown type");
+		*type = &COG_TYPE_VOID_OBJ;
+		goto cleanup;
+	}
+	*type = alias->type;
+cleanup:
+	if (segments.items)
+		free(segments.items);
+}
+static void resolveAlias(Context context, Cog_Type **type)
 {
 	switch ((*type)->kind)
 	{
 		case COG_TYPE_ARRAY:
-			resolveAlias(scope, &(*type)->array.underlying);
+			resolveAlias(context, &(*type)->array.underlying);
 			break;
 		case COG_TYPE_OPTION:
-			resolveAlias(scope, &(*type)->option.underlying);
+			resolveAlias(context, &(*type)->option.underlying);
 			break;
 		case COG_TYPE_FUNCTION:
-			resolveAlias(scope, &(*type)->function.retType);
+			resolveAlias(context, &(*type)->function.retType);
 			if ((*type)->function.varArgItem)
-				resolveAlias(scope, &(*type)->function.varArgItem->type);
+				resolveAlias(context, &(*type)->function.varArgItem->type);
 			da_foreach(Cog_ArgInfo, arg, &(*type)->function.args)
-				resolveAlias(scope, &arg->type);
+				resolveAlias(context, &arg->type);
 			break;
 		case COG_TYPE_ALIAS:
-			if (!Cog_ScopeInfo_aliasExists(scope, &(*type)->alias.name.pos, false))
+		{
+			Cog_TokenPosition name = (*type)->alias.name.pos;
+			if (Cog_ScopeInfo_aliasExists(context.scope, &name))
 			{
-				Cog_comptimeMessage(COG_MESSAGE_ERRORN, (*type)->alias.name.pos,
-					"Unknown type");
+				*type = Cog_ScopeInfo_getAliasType(context.scope, &name);
 				break;
 			}
-			*type = Cog_ScopeInfo_getAliasType(scope, &(*type)->alias.name.pos);
+			Cog_Namespace *found = Cog_Namespace_searchAlias(context.namespace, name);
+			if (!found)
+			{
+				Cog_comptimeMessage(COG_MESSAGE_ERRORN, name,
+					"Unknown type");
+				*type = &COG_TYPE_VOID_OBJ;
+				break;
+			}
+			*type = Cog_Namespace_searchAliasData(found, name)->type;
 			break;
+		}
 		case COG_TYPE_NAMESPACE:
-			clampAliasNamespace(*type);
-			resolveAlias(scope, type);
+			resolveAliasNamespace(context, type);
 			break;
 		case COG_TYPE_UNKNOWN:
 #define COG_X(NAME, LITERAL) case COG_TYPE_##NAME:
@@ -192,7 +278,7 @@ static void analyzeVarDecl(Cog_Node *node, Context context, bool public)
 	analyze(&node->var_decl.value, context);
 	node->retType = node->var_decl.value->retType;
 	if (node->var_decl.type)
-		resolveAlias(scope, &node->var_decl.type);
+		resolveAlias(context, &node->var_decl.type);
 	else
 		node->var_decl.type = node->var_decl.value->retType;
 	if (!Cog_Type_areCompatible(node->var_decl.type, node->var_decl.value->retType))
@@ -201,7 +287,7 @@ static void analyzeVarDecl(Cog_Node *node, Context context, bool public)
 			Cog_Type_toString(node->var_decl.value->retType),
 			Cog_Type_toString(node->var_decl.type)
 		);
-	if (public && Cog_ScopeInfo_isVarPresentPublic(scope, &node->var_decl.name.pos))
+	if (public && Cog_Namespace_searchItemData(context.namespace, node->var_decl.name.pos))
 		Cog_comptimeMessage(COG_MESSAGE_ERRORN, node->var_decl.name.pos,
 			"Public variable is already declared");
 	else if (Cog_ScopeInfo_isVarPresentShallow(scope, &node->var_decl.name.pos))
@@ -234,42 +320,33 @@ static void analyzeVarDecl(Cog_Node *node, Context context, bool public)
 	) Cog_comptimeMessage(COG_MESSAGE_ERRORN, node->var_decl.value->pos,
 		"Can't assign a refference value of an immutable variable to a mutable variable");
 }
-static void buildAliasName(
-	Cog_TokenPosition *aliasName,
-	Cog_Namespace *namespace,
-	Nob_String_Builder *sb,
-	bool preAppend
-) {
-	if (namespace->parent)
-		buildAliasName(aliasName, namespace->parent, sb, true);
-	Cog_TokenPosition namespaceName = namespace->name;
-	nob_sb_append_buf(sb, namespaceName.origin + namespaceName.start, namespaceName.length);
-	nob_sb_append_cstr(sb, "::");
-	if (preAppend)
-		return;
-	nob_sb_append_buf(sb, aliasName->origin + aliasName->start, aliasName->length);
-	nob_sb_append_null(sb);
-}
 static void analyzeAlias(Cog_Node *node, Context context, bool public)
 {
-	if (Cog_ScopeInfo_aliasExists(context.scope, &node->alias.name.pos, public))
+	if (public)
+	{
+		if (Cog_Namespace_searchAliasData(context.namespace, node->alias.name.pos))
+		{
+			Cog_comptimeMessage(COG_MESSAGE_ERRORN, node->alias.name.pos,
+				"Alias %s already exists",
+				Cog_TokenPosition_toString(&node->alias.name.pos));
+			return;
+		}
+	}
+	else if (Cog_ScopeInfo_aliasExists(context.scope, &node->alias.name.pos))
 	{
 		Cog_comptimeMessage(COG_MESSAGE_ERRORN, node->alias.name.pos,
 			"Alias %s already exists",
 			Cog_TokenPosition_toString(&node->alias.name.pos));
 		return;
 	}
-	resolveAlias(context.scope, &node->alias.type);
-	Cog_TokenPosition *aliasName = &node->alias.name.pos;
+	resolveAlias(context, &node->alias.type);
 	if (public)
-	{
-		Nob_String_Builder sb = {0};
-		buildAliasName(aliasName, context.namespace, &sb, false);
-		Cog_Bank_handOff(sb.items);
-		aliasName = Cog_Bank_alloc(sizeof *aliasName);
-		*aliasName = Cog_TokenPosition_fromStringBuilder(&sb);
-	}
-	Cog_ScopeInfo_declareAlias(context.scope, aliasName, node->alias.type, public);
+		Cog_Namespace_addAlias(context.namespace, (Cog_AliasInfo){
+			.name = &node->alias.name.pos,
+			.type = node->alias.type,
+		});
+	else
+		Cog_ScopeInfo_declareAlias(context.scope, &node->alias.name.pos, node->alias.type);
 	node->unreachable = true;
 	node->retType = &COG_TYPE_VOID_OBJ;
 }
@@ -285,7 +362,7 @@ static Cog_Node *analyzePublic(Cog_Node *node, Context context)
 	}
 	if (node->public.value->type == COG_NODE_VAR_DECL)
 		analyzeVarDecl(node->public.value, context, true);
-	else if (node->public.value->type == COG_NODE_VAR_DECL)
+	else if (node->public.value->type == COG_NODE_ALIAS)
 		analyzeAlias(node->public.value, context, true);
 result:
 	do {
@@ -371,7 +448,7 @@ static void analyzeInfix(Cog_Node *node, Context context)
 		da_foreach(Cog_Node*, arg, &left->tuple)
 			// da_append(&node->retType->function.args, (*arg)->funcParam.type);
 		{
-			resolveAlias(context.scope, &(*arg)->funcParam.type);
+			resolveAlias(context, &(*arg)->funcParam.type);
 			if ((*arg)->funcParam.isVarArg)
 			{
 				if (gotVarArg)
@@ -540,7 +617,7 @@ static void analyzeInfix(Cog_Node *node, Context context)
 static void analyzeCast(Cog_Node *node, Context context)
 {
 	analyze(&node->cast.value, context);
-	resolveAlias(context.scope, &node->cast.target);
+	resolveAlias(context, &node->cast.target);
 	if (
 		node->cast.value->retType != &COG_TYPE_INT_OBJ &&
 		node->cast.value->retType != &COG_TYPE_UINT_OBJ &&
@@ -738,7 +815,7 @@ static void analyzeNew(Cog_Node *node, Context context)
 	// node->retType = node->new.type;
 	// da_foreach(Cog_Node*, child, &node->new.builderArgs)
 	// 	analyze(child, context);
-	if (node->new.type) resolveAlias(context.scope, &node->new.type);
+	if (node->new.type) resolveAlias(context, &node->new.type);
 	switch (node->new.kind)
 	{
 	case COG_NEW_EMPTY_ARRAY: {
@@ -1081,21 +1158,26 @@ static void analyzeToString(Cog_Node *node, Context context)
 static void analyzeNamespace(Cog_Node *node, Context context)
 {
 	Cog_Namespace *childNamespace =
-		Cog_Namespace_make(node->namespace.name, context.namespace);
-	Cog_Namespace_addChild(context.namespace, childNamespace);
+		Cog_Namespace_searchChild(context.namespace, node->namespace.name, false);
+	if (!childNamespace)
+	{
+		childNamespace = Cog_Namespace_make(node->namespace.name, context.namespace);
+		Cog_Namespace_addChild(context.namespace, childNamespace);
+	}
 	Context childContext = context;
 	childContext.namespace = childNamespace;
 	analyze(&node->namespace.value, childContext);
 	node->retType = node->namespace.value->retType;
 }
 static Cog_Namespace *isValidNamespace
-	(Cog_Node *node, Cog_Namespace *currentNamespace, bool isFreestanding, bool importMode)
+	(Cog_Node *node, Cog_ScopeInfo *scope, Cog_Namespace *currentNamespace,
+	 bool isFreestanding, bool importMode)
 {
 	Cog_Namespace *foundNamespace;
 	if (node->type == COG_NODE_SYMBOL && importMode)
 	{
-		foundNamespace = Cog_Namespace_searchChild
-			(currentNamespace, node->symbol.token.pos, isFreestanding);
+		foundNamespace = searchAccessibleNamespace
+			(scope, currentNamespace, node->symbol.token.pos, isFreestanding);
 		return foundNamespace;
 	}
 	if (node->infix.left->type != COG_NODE_SYMBOL)
@@ -1104,8 +1186,8 @@ static Cog_Namespace *isValidNamespace
 			"Invalid syntax, expected a valid namespace name");
 		return NULL;
 	}
-	foundNamespace = Cog_Namespace_searchChild
-		(currentNamespace, node->infix.left->symbol.token.pos, isFreestanding);
+	foundNamespace = searchAccessibleNamespace
+		(scope, currentNamespace, node->infix.left->symbol.token.pos, isFreestanding);
 	if (!foundNamespace)
 	{
 		Cog_comptimeMessage(COG_MESSAGE_ERRORN, node->infix.left->pos,
@@ -1116,7 +1198,7 @@ static Cog_Namespace *isValidNamespace
 		node->infix.right->type == COG_NODE_INFIX &&
 		node->infix.right->infix.type == COG_INFIX_NAMESPACE
 	)
-		return isValidNamespace(node->infix.right, foundNamespace, false, importMode);
+		return isValidNamespace(node->infix.right, scope, foundNamespace, false, importMode);
 	if (node->infix.right->type != COG_NODE_SYMBOL)
 	{
 		Cog_comptimeMessage(COG_MESSAGE_ERROR, node->infix.right->pos,
@@ -1135,71 +1217,72 @@ static Cog_Namespace *isValidNamespace
 			"Undefined variable");
 		return NULL;
 	}
-	return Cog_Namespace_searchChild(foundNamespace, node->infix.right->symbol.token.pos, isFreestanding);
+	return searchAccessibleNamespace
+		(scope, foundNamespace, node->infix.right->symbol.token.pos, isFreestanding);
 }
-static Cog_Node *clampNamespace(Cog_Node *node, Context context)
+static Cog_Token *namespaceMemberToken(Cog_Node *node)
 {
-	NOB_UNUSED(context);
-	Cog_Node *left = node->infix.left;
-	Cog_Node *right = node->infix.right;
-	if (left->type != COG_NODE_SYMBOL)
-	{
-		Cog_comptimeMessage(COG_MESSAGE_ERRORN, node->infix.left->pos,
-			"Invalid syntax, expected a valid namespace name");
-		return NULL;
-	}
-	Cog_Node *result = Cog_Node_make(node->pos);
-	result->type = COG_NODE_SYMBOL;
-	Nob_String_Builder sb = {0};
-	Cog_TokenPosition parentName = left->symbol.token.pos;
-	nob_sb_appendf(&sb, "%.*s::", (int)parentName.length, parentName.origin + parentName.start);
+	if (node->type == COG_NODE_SYMBOL)
+		return &node->symbol.token;
 	if (
-		right->type == COG_NODE_INFIX &&
-		right->infix.type == COG_INFIX_NAMESPACE
+		node->type == COG_NODE_INFIX &&
+		node->infix.type == COG_INFIX_NAMESPACE
 	)
-		right = clampNamespace(right, context);
-	if (right->type != COG_NODE_SYMBOL)
+		return namespaceMemberToken(node->infix.right);
+	return NULL;
+}
+static Cog_Node *clampNamespace(Cog_Node *node, Cog_Namespace *namespace)
+{
+	Cog_Token *member = namespaceMemberToken(node);
+	if (!member)
 	{
-		free(result);
-		Cog_comptimeMessage(COG_MESSAGE_ERRORN, node->infix.right->pos,
-			"Invalid syntax, expected a namespace access or a valid namespace member name");
+		Cog_comptimeMessage(COG_MESSAGE_ERRORN, node->pos,
+			"Invalid syntax, expected a namespace member name");
 		return NULL;
 	}
-	Cog_TokenPosition childName = right->symbol.token.pos;
-	nob_sb_appendf(&sb, "%.*s", (int)childName.length, childName.origin + childName.start);
+	Nob_String_Builder sb = {0};
+	appendNamespaces(&sb, namespace);
+	nob_sb_append_buf(&sb, member->pos.origin + member->pos.start, member->pos.length);
 	nob_sb_append_null(&sb);
 	Cog_Bank_handOff(sb.items);
+	Cog_TokenPosition nodePos = node->pos;
+	Cog_Node_free(node);
+	Cog_Node *result = Cog_Node_make(nodePos);
+	result->type = COG_NODE_SYMBOL;
 	result->symbol.token = (Cog_Token){
 		.type = COG_TOKEN_SYMBOL,
 		.pos = Cog_TokenPosition_fromString(sb.items),
 	};
-	free(node->infix.left);
-	free(right);
-	free(node);
 	return result;
 }
 static void analyzeNamespaceAccess(Cog_Node **node, Context context)
 {
 	Cog_Namespace *namespace;
-	if (!(namespace = isValidNamespace(*node, context.namespace, true, false)))
+	if (!(namespace = isValidNamespace(*node, context.scope, context.namespace, true, false)))
 	{
 		(*node)->retType = &COG_TYPE_VOID_OBJ;
 		return;
 	}
-	if (!Cog_ScopeInfo_isImported(context.scope, namespace))
+	if (!isNamespaceAccessible(context, namespace))
 	{
 		Cog_comptimeMessage(COG_MESSAGE_ERRORN, (*node)->infix.left->pos,
 			"Undefined namespace");
 		(*node)->retType = &COG_TYPE_VOID_OBJ;
 		return;
 	}
-	*node = clampNamespace(*node, context);
+	Cog_Node *result = clampNamespace(*node, namespace);
+	if (!result)
+	{
+		(*node)->retType = &COG_TYPE_VOID_OBJ;
+		return;
+	}
+	*node = result;
 	analyze(node, context);
 }
 static void analyzeImport(Cog_Node *node, Context context)
 {
 	Cog_Namespace *foundNamespace;
-	if (!(foundNamespace = isValidNamespace(node->import.value, context.namespace, true, true)))
+	if (!(foundNamespace = isValidNamespace(node->import.value, context.scope, context.namespace, true, true)))
 		return;
 	Cog_ScopeInfo_import(context.scope, foundNamespace);
 	node->retType = &COG_TYPE_VOID_OBJ;

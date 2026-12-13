@@ -20,15 +20,6 @@ bool Cog_ScopeInfo_isVarPresentShallow(const Cog_ScopeInfo *this, const Cog_Toke
 			return true;
 	return false;
 }
-bool Cog_ScopeInfo_isVarPresentPublic(const Cog_ScopeInfo *this, const Cog_TokenPosition *name)
-{
-	const Cog_ScopeInfo *current;
-	for (current = this; current->parent; current = current->parent);
-	da_foreach(Cog_VarInfo, var, &current->vars)
-		if (Cog_TokenPosition_eq(&var->name, name))
-			return true;
-	return false;
-}
 size_t Cog_ScopeInfo_getVarIndex(const Cog_ScopeInfo *this, const Cog_TokenPosition *name)
 {
 	for (const Cog_ScopeInfo *current = this; current; current = current->parent)
@@ -69,25 +60,18 @@ void Cog_ScopeInfo_declare(Cog_ScopeInfo *this, Cog_VarInfo info, bool public)
 		current = current->parent;
 	da_append(&current->vars, info);
 }
-void Cog_ScopeInfo_declareAlias(Cog_ScopeInfo *this, const Cog_TokenPosition *name, Cog_Type *type, bool public)
+void Cog_ScopeInfo_declareAlias(Cog_ScopeInfo *this, const Cog_TokenPosition *name, Cog_Type *type)
 {
-	Cog_ScopeInfo *current = this;
-	while (public && current->parent && !current->parent->isGlobals)
-		current = current->parent;
 	Cog_AliasInfo info = {
 		.name = name,
 		.type = type,
 	};
-	da_append(&current->aliases, info);
+	da_append(&this->aliases, info);
 }
-bool Cog_ScopeInfo_aliasExists(Cog_ScopeInfo *this, const Cog_TokenPosition *name, bool public)
+bool Cog_ScopeInfo_aliasExists(Cog_ScopeInfo *this, const Cog_TokenPosition *name)
 {
-	for (
-		const Cog_ScopeInfo *current = this;
-		// (public && current->parent) || (!public && current);
-		current;
-		current = current->parent
-	) {
+	for (const Cog_ScopeInfo *current = this; current; current = current->parent)
+	{
 		da_foreach(Cog_AliasInfo, alias, &current->aliases)
 			if (Cog_TokenPosition_eq(alias->name, name))
 				return true;

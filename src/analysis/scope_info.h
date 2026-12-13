@@ -12,13 +12,12 @@ typedef struct Cog_ScopeInfo {
 Cog_ScopeInfo *Cog_ScopeInfo_make();
 bool Cog_ScopeInfo_isVarPresent(const Cog_ScopeInfo *, const Cog_TokenPosition *name);
 bool Cog_ScopeInfo_isVarPresentShallow(const Cog_ScopeInfo *, const Cog_TokenPosition *name);
-bool Cog_ScopeInfo_isVarPresentPublic(const Cog_ScopeInfo *, const Cog_TokenPosition *name);
 size_t Cog_ScopeInfo_getVarIndex(const Cog_ScopeInfo *, const Cog_TokenPosition *name);
 size_t Cog_ScopeInfo_getVarDepth(const Cog_ScopeInfo *, const Cog_TokenPosition *name);
 Cog_VarInfo *Cog_ScopeInfo_getInfo(const Cog_ScopeInfo *, size_t index, size_t depth);
 void Cog_ScopeInfo_declare(Cog_ScopeInfo *, Cog_VarInfo info, bool public);
-void Cog_ScopeInfo_declareAlias(Cog_ScopeInfo *, const Cog_TokenPosition *name, Cog_Type *type, bool public);
-bool Cog_ScopeInfo_aliasExists(Cog_ScopeInfo *, const Cog_TokenPosition *name, bool public);
+void Cog_ScopeInfo_declareAlias(Cog_ScopeInfo *, const Cog_TokenPosition *name, Cog_Type *type);
+bool Cog_ScopeInfo_aliasExists(Cog_ScopeInfo *, const Cog_TokenPosition *name);
 Cog_Type *Cog_ScopeInfo_getAliasType(Cog_ScopeInfo *, const Cog_TokenPosition *name);
 void Cog_ScopeInfo_import(Cog_ScopeInfo *, Cog_Namespace *namespace);
 bool Cog_ScopeInfo_isImported(Cog_ScopeInfo *, Cog_Namespace *namespace);

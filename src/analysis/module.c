@@ -77,17 +77,33 @@ void Cog_Module_freeAll(void)
 		Cog_Module_free(*module);
 	free(Cog_allModules.items);
 }
+static void appendModulePath(Nob_String_Builder *sb, Cog_Node *path)
+{
+	if (path->type == COG_NODE_SYMBOL)
+	{
+		Cog_TokenPosition tokenPos = path->symbol.token.pos;
+		nob_sb_append_buf(sb, tokenPos.origin + tokenPos.start, tokenPos.length);
+		return;
+	}
+	if (
+		path->type == COG_NODE_INFIX &&
+		path->infix.type == COG_INFIX_NAMESPACE
+	) {
+		appendModulePath(sb, path->infix.left);
+		nob_sb_append_cstr(sb, "/");
+		appendModulePath(sb, path->infix.right);
+		return;
+	}
+	Cog_comptimeMessage(COG_MESSAGE_ERROR, path->pos,
+		"Invalid syntax for module path");
+}
 static Cog_Module *resolveModulePath(Cog_Module *this, Cog_Node* path)
 {
-	if (path->type != COG_NODE_SYMBOL)
-		Cog_comptimeMessage(COG_MESSAGE_ERROR, path->pos,
-			"Invalid syntax for module path");
 	Nob_String_Builder sb = {0};
 	nob_da_append_many(&sb, this->filePath, strlen(this->filePath));
 	while (sb.count && sb.items[sb.count-1] != '/')
 		sb.count--;
-	Cog_TokenPosition tokenPos = path->symbol.token.pos;
-	nob_sb_append_buf(&sb, tokenPos.origin + tokenPos.start, tokenPos.length);
+	appendModulePath(&sb, path);
 	nob_sb_append_cstr(&sb, ".cog");
 	nob_sb_append_null(&sb);
 	Cog_Bank_handOff(sb.items);
@@ -142,33 +158,64 @@ Cog_Module *Cog_loadModule(char *filePath)
 	Cog_Module_collectImports(module);
 	return module;
 }
-static void Cog_Module_append(Cog_Module *this, Cog_Node *root)
+static void Cog_Module_appendNamespaces(Cog_Module *this, Cog_Node *root, size_t basePathLength)
+{
+	struct {
+		Cog_TokenPosition *items;
+		size_t count, capacity;
+	} namespaces = {0};
+	const size_t filePathLength = strlen(this->filePath);
+	const size_t nameEnd = filePathLength >= 4 ? filePathLength - 4 : filePathLength;
+	size_t start = basePathLength;
+	for (size_t i = basePathLength; i <= nameEnd; i++)
+	{
+		if (i == nameEnd || this->filePath[i] == '/')
+		{
+			const size_t length = i - start;
+			if (length)
+			{
+				Cog_TokenPosition namespaceName = {
+					.origin = this->filePath,
+					.start = start,
+					.length = length,
+					.originName = this->filePath,
+				};
+				da_append(&namespaces, namespaceName);
+			}
+			start = i + 1;
+		}
+	}
+	Cog_Node *value = this->ast;
+	for (size_t i = namespaces.count; i-- > 0;)
+	{
+		Cog_Node *namespaceNode = Cog_Node_makeRaw();
+		namespaceNode->type = COG_NODE_NAMESPACE;
+		namespaceNode->namespace.name = namespaces.items[i];
+		namespaceNode->namespace.value = value;
+		value = namespaceNode;
+	}
+	if (namespaces.items)
+		free(namespaces.items);
+	nob_da_append(&root->block, value);
+}
+static void Cog_Module_append(Cog_Module *this, Cog_Node *root, size_t basePathLength)
 {
 	if (this->placed)
 		return;
 	nob_da_foreach(Cog_Module*, childModule, &this->importedModules)
-		Cog_Module_append(*childModule, root);
-	// nob_da_append(&root->block, Cog_Module_reassembled(this));
-	Cog_TokenPosition namespaceName = Cog_TokenPosition_fromString(this->filePath);
-	namespaceName.length -= 4;
-	while (Cog_TokenPosition_contains(&namespaceName, '/'))
-	{
-		namespaceName.start++;
-		namespaceName.length--;
-	}
-	Cog_Node *namespaceNode = Cog_Node_makeRaw();
-	namespaceNode->type = COG_NODE_NAMESPACE;
-	namespaceNode->namespace.name = namespaceName;
-	namespaceNode->namespace.value = this->ast;
-	nob_da_append(&root->block, namespaceNode);
-	// nob_da_append(&root->block, this->ast);
+		Cog_Module_append(*childModule, root, basePathLength);
+	Cog_Module_appendNamespaces(this, root, basePathLength);
 	this->placed = true;
 }
 Cog_Node *Cog_finalizeModule(Cog_Module *module,  Cog_Globals *globals)
 {
 	Cog_Node *root = Cog_Node_makeRaw();
 	root->type = COG_NODE_BLOCK;
-	Cog_Module_append(module, root);
+	size_t basePathLength = 0;
+	for (size_t i = 0; module->filePath[i]; i++)
+		if (module->filePath[i] == '/')
+			basePathLength = i + 1;
+	Cog_Module_append(module, root, basePathLength);
 	root->block.type = COG_BLOCK_FILE_ROOT;
 #ifdef COG_DEBUG
 	printf("\n//// ASSEMBLED_AST ////\n");

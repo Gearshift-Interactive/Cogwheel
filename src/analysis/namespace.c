@@ -13,6 +13,9 @@ void Cog_Namespace_addChild(Cog_Namespace *this, Cog_Namespace *child) {
 void Cog_Namespace_addItem(Cog_Namespace *this, Cog_VarInfo item) {
 	nob_da_append(&this->items, item);
 }
+void Cog_Namespace_addAlias(Cog_Namespace *this, Cog_AliasInfo alias) {
+	nob_da_append(&this->aliases, alias);
+}
 static void printIndent(size_t indent)
 {
 	for (size_t i = 0; i < indent; i++)
@@ -31,6 +34,14 @@ void Cog_Namespace_printImpl(const Cog_Namespace *this, size_t indent)
 			Cog_TokenPosition_toString(&item->name)
 		);
 	}
+	nob_da_foreach(Cog_AliasInfo, alias, &this->aliases)
+	{
+		printIndent(indent + 1);
+		printf("alias %s = %s;\n",
+			Cog_TokenPosition_toString(alias->name),
+			Cog_Type_toString(alias->type)
+		);
+	}
 	nob_da_foreach(Cog_Namespace *, child, &this->children)
 		Cog_Namespace_printImpl(*child, indent + 1);
 	printIndent(indent); printf("}\n");
@@ -44,6 +55,14 @@ Cog_Namespace *Cog_Namespace_searchItem(Cog_Namespace *this, Cog_TokenPosition i
 	for (Cog_Namespace *current = this; current->parent; current = current->parent)
 		nob_da_foreach(Cog_VarInfo, item, &current->items)
 			if (Cog_TokenPosition_eq(&itemName, &item->name))
+				return current;
+	return NULL;
+}
+Cog_Namespace *Cog_Namespace_searchAlias(Cog_Namespace *this, Cog_TokenPosition aliasName)
+{
+	for (Cog_Namespace *current = this; current->parent; current = current->parent)
+		nob_da_foreach(Cog_AliasInfo, alias, &current->aliases)
+			if (Cog_TokenPosition_eq(&aliasName, alias->name))
 				return current;
 	return NULL;
 }
@@ -67,6 +86,13 @@ Cog_VarInfo *Cog_Namespace_searchItemData(Cog_Namespace *this, Cog_TokenPosition
 			return item;
 	return NULL;
 }
+Cog_AliasInfo *Cog_Namespace_searchAliasData(Cog_Namespace *this, Cog_TokenPosition aliasName)
+{
+	nob_da_foreach(Cog_AliasInfo, alias, &this->aliases)
+		if (Cog_TokenPosition_eq(&aliasName, alias->name))
+			return alias;
+	return NULL;
+}
 bool Cog_Namespace_isChildSomewhere(Cog_Namespace *parent, Cog_Namespace *child)
 {
 	nob_da_foreach(Cog_Namespace *, kid, &parent->children)
@@ -82,5 +108,7 @@ void Cog_Namespace_free(Cog_Namespace *this)
 		free(this->children.items);
 	if (this->items.items)
 		free(this->items.items);
+	if (this->aliases.items)
+		free(this->aliases.items);
 	free(this);
 }

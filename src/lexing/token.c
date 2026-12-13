@@ -51,12 +51,3 @@ Cog_TokenPosition Cog_TokenPosition_fromString(const char *chars)
 		"inline",
 	};
 }
-Cog_TokenPosition Cog_TokenPosition_fromStringBuilder(Nob_String_Builder *sb)
-{
-	return (Cog_TokenPosition) {
-		.origin = sb->items,
-		.start = 0,
-		.length = sb->count,
-		"inline",
-	};
-}
