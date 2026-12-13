@@ -53,8 +53,9 @@
 	COG_X(VOID) \
 	COG_X(CHAR_T) \
 	/* keywords */ \
-	COG_X(EXIT) \
+	COG_X(KEYWORD_START) \
 	COG_X(MUT) \
+	COG_X(EXIT) \
 	COG_X(YIELD) \
 	COG_X(IF) \
 	COG_X(ELSE) \

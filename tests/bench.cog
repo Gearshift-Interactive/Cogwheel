@@ -2,11 +2,11 @@ alias String = char[];
 
 public def print = (strs: String...) -> {
     def mut j = 0u;
-    while (j < #strs)
+    while j < #strs
     {
         def str = strs[j];
         def mut i = 0u;
-        while (i < #str)
+        while i < #str
         {
             putChar(str[i]);
             i = i + 1u;
@@ -16,7 +16,7 @@ public def print = (strs: String...) -> {
 };
 public def println = (strs: String...) -> {
     def mut i = 0u;
-    while (i < #strs)
+    while i < #strs
     {
         print(strs[i]);
         i = i + 1u;
@@ -29,7 +29,7 @@ def mut sum = 0;
 def mut i = 0;
 def mut value = 0;
 
-while (i < ITERATIONS)
+while i < ITERATIONS
 {
     sum = sum + value;
 

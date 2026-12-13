@@ -2,11 +2,11 @@ public alias String = char[];
 
 public def print = (strs: String...) -> {
     def mut j = 0u;
-    while (j < #strs)
+    while j < #strs
     {
         def str = strs[j];
         def mut i = 0u;
-        while (i < #str)
+        while i < #str
         {
             putChar(str[i]);
             i = i + 1u;
@@ -16,7 +16,7 @@ public def print = (strs: String...) -> {
 };
 public def println = (strs: String...) -> {
     def mut i = 0u;
-    while (i < #strs)
+    while i < #strs
     {
         print(strs[i]);
         i = i + 1u;
@@ -26,7 +26,7 @@ public def println = (strs: String...) -> {
 public def panic = (message: String...) -> {
     print("[PANIC] ");
     def mut i = 0u;
-    while (i < #message)
+    while i < #message
     {
         print(message[i]);
         i = i + 1u;

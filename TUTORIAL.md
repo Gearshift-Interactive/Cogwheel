@@ -192,18 +192,22 @@ def vector: Vector = /***/;
 def vector3: Vector3d = /***/;
 ```
 
-# If statement
+# If expression
 
-If statement is an expression that evaluates to different branches depending on the result of the given condition.
+If expression evaluates to different branches depending on the result of the given condition.
 ```
 def cond: boolean = true;
 def value: int = if(cond) 1 else 2;
 // if statement used in an expression is required to have "else" branch
 
-if (cond) {
+// you can ommit () when using block
+if cond {
 	exit 12;
 };
 // free if statement can have "then" branch only
+
+// you can also ommit () when the branch starts with a keyword
+// if invalid exit 1;
 ```
 
 # While loop
@@ -218,10 +222,9 @@ exit current;  // 10
 ```
 You can also use `break` to immediately exit out of the loop.
 ```
-while (current < TARGET)
+while current < TARGET
 {
-	if (current == 5)
-		break;
+	if current == 5 break;
 	current = current + 1;
 };
 ```
@@ -229,10 +232,9 @@ You can also break the loop with a specific value, that will be returned.
 But in this case you will also need to provide the `else` block:
 ```
 def mut i: int = 0;
-exit while (i < 100) {
+exit while i < 100 {
 	i = i + 1;
-	if (i == 50)
-		break 0;
+	if i == 50 break 0;
 } else -1;
 ```
 `else` block evaluates when the loop was executed without `break`s, or wasn't executed at all.
@@ -293,7 +295,7 @@ Here is an example of a basic variadic function:
 def sum = (a: int, values: int...) -> {
     def mut result = a;
     def mut i = 0u;
-    while (i < #values)
+    while i < #values
     {
         result = result + values[i];
         i = i + 1u;
@@ -311,11 +313,11 @@ You can separate your project into multiple different files. Each file is a modu
 public alias String = char[];
 public def print = (strs: String...) -> {
     def mut j = 0u;
-    while (j < #strs)
+    while j < #strs
     {
         def str = strs[j];
         def mut i = 0u;
-        while (i < #str)
+        while i < #str
         {
             putChar(str[i]);
             i = i + 1u;
@@ -325,7 +327,7 @@ public def print = (strs: String...) -> {
 };
 public def println = (strs: String...) -> {
     def mut i = 0u;
-    while (i < #strs)
+    while i < #strs
     {
         print(strs[i]);
         i = i + 1u;

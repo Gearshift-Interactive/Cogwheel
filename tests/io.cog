@@ -1,7 +1,7 @@
 import print;
 public def println = (strs: print::String...) -> {
     def mut i = 0u;
-    while (i < #strs)
+    while i < #strs
     {
         print::print(strs[i]);
         i = i + 1u;

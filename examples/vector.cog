@@ -14,13 +14,13 @@ def Vector_elementwise = (action: VectorAction ) -> (a: Vector, other: Vector...
     def mut j = 0u;
     if (#other < 1u)
         panic("Elementwise operation on a single vector");
-    while (j < #other)
+    while j < #other
     {
         def current = other[j];
         if (#a != #current)
             panic("Elementwise operation on differently sized vectors");
         def mut i = 0u;
-        while (i < #a)
+        while i < #a
         {
             result[i] = action(result[i], current[i]);
             i = i + 1u;
@@ -36,7 +36,7 @@ def Vector_div = Vector_elementwise((a: float, b: float) -> a / b);
 def Vector_toString = (this: Vector) -> {
     def mut result = "Vector" + $#this + "d(";
     def mut i = 0u;
-    while (i < #this)
+    while i < #this
     {
         result = result + $this[i] +
             if (i == #this - 1u)

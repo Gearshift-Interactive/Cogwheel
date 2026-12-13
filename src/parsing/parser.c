@@ -104,6 +104,13 @@ static Cog_Token TokenStream_consumeExpect(Cog_TokenStream *this, Cog_TokenType 
 			Cog_TokenType_toString(token.type), Cog_TokenType_toString(tt));
 	return token;
 }
+static bool TokenStream_consumeTry(Cog_TokenStream *this, Cog_TokenType tt)
+{
+	if (Cog_TokenStream_peek(this)->type != tt)
+		return false;
+	Cog_TokenStream_consume(this);
+	return true;
+}
 static BindingPower getBindingFor(Cog_Token t)
 {
 	for (size_t i = 0; i < ARRAY_LEN(BINDING_POWERS); i++)
@@ -321,7 +328,7 @@ static bool isTailToken(Cog_TokenType tt)
 	for (size_t i = 0; i < ARRAY_LEN(TAIL_TOKENS); i++)
 		if (TAIL_TOKENS[i] == tt)
 			return true;
-	return false;
+	return tt > COG_TOKEN_KEYWORD_START || tt == COG_TOKEN_LBRACE;
 }
 static Cog_Node *parseExpr(Cog_TokenStream *tokens, float parentBind);
 // static Cog_Node *parseLvalue(Cog_TokenStream *tokens)
@@ -503,9 +510,10 @@ static Cog_Node *parseIf(Cog_TokenStream *tokens)
 {
 	Cog_Node *result = Cog_Node_make(TokenStream_consumeExpect(tokens, COG_TOKEN_IF).pos);
 	result->type = COG_NODE_IF;
-	TokenStream_consumeExpect(tokens, COG_TOKEN_LPAREN);
+	bool usesParen = TokenStream_consumeTry(tokens, COG_TOKEN_LPAREN);
 	result->ifelse.cond = parseExpr(tokens, 0);
-	TokenStream_consumeExpect(tokens, COG_TOKEN_RPAREN);
+	if (usesParen)
+		TokenStream_consumeExpect(tokens, COG_TOKEN_RPAREN);
 	result->ifelse.truthy = parseExpr(tokens, 0);
 	if (Cog_TokenStream_peek(tokens)->type == COG_TOKEN_ELSE)
 	{
@@ -518,9 +526,10 @@ static Cog_Node *parseWhile(Cog_TokenStream *tokens)
 {
 	Cog_Node *result = Cog_Node_make(TokenStream_consumeExpect(tokens, COG_TOKEN_WHILE).pos);
 	result->type = COG_NODE_WHILE;
-	TokenStream_consumeExpect(tokens, COG_TOKEN_LPAREN);
+	bool usesParen = TokenStream_consumeTry(tokens, COG_TOKEN_LPAREN);
 	result->whileLoop.cond = parseExpr(tokens, 0);
-	TokenStream_consumeExpect(tokens, COG_TOKEN_RPAREN);
+	if (usesParen)
+		TokenStream_consumeExpect(tokens, COG_TOKEN_RPAREN);
 	result->whileLoop.body = parseExpr(tokens, 0);
 	if (Cog_TokenStream_peek(tokens)->type == COG_TOKEN_ELSE)
 	{

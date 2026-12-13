@@ -3,7 +3,7 @@ import util;
 def arrayPrettyPrint = (array: int?[]) -> {
     util::println("[");
     def mut i = 0u;
-    while (i < #array)
+    while i < #array
     {
         util::print("  ", $array[i]!,
             if (i == #array - 1u)
@@ -19,7 +19,7 @@ def arrayPrettyString = (array: int?[]) -> {
     def mut result = "";
     result = result + "[\n";
     def mut i = 0u;
-    while (i < #array)
+    while i < #array
     {
         result = result + "  " + $array[i]! +
             if (i == #array - 1u)
