@@ -34,7 +34,7 @@ def print = (str: String) -> {
     while (i < #str)
     {
         putChar(str[i]);
-        i = i + 1u;
+        i = i + 1;
     };
 };
 def println = (str: String) -> {
