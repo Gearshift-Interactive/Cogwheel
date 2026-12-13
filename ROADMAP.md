@@ -6,7 +6,7 @@
 	- [x] Numeric casts
 	- [x] Unary minus
 	- [x] Basic arithmetic operators (`+`, `-`, `*`, `/`, `^`)
-    - [ ] Universal number literal
+	- [ ] Universal number literal
 - [x] Booleans
 	- [x] `boolean` type
 	- [x] Logical operators
@@ -22,8 +22,8 @@
 	- [x] While loops
 	- [x] `break` for loops
 	- [x] `break` with value and `else` clause
-    - [ ] For loop
-    - [ ] `continue` for loops
+	- [ ] For loop
+	- [ ] `continue` for loops
 - [x] Free blocks
 	- [x] Block expressions
 	- [x] `yield` keyword
@@ -33,20 +33,21 @@
 	- [x] Error messages
 	- [x] Basic flow analysis
 	- [x] Unreachable code detection
-    - [ ] Error messages hinting
-    - [ ] Remove error cascading
-- [x] Arrays
-	- [x] Array initialization with count+value
-	- [x] Array initialization with explicit values
-	- [x] Array size operator
-	- [x] Array concatenation (`+`)
-	- [x] Array repetition (`*`)
+	- [ ] Error messages hinting
+	- [ ] Remove error cascading
+- [ ] Arrays
+	- [x] Initialization with count+value
+	- [x] Initialization with explicit values
+	- [x] Size operator
+	- [x] Concatenation (`+`)
+	- [x] Repetition (`*`)
+	- [ ] Slices
 - [ ] Options
 	- [x] Option types
 	- [x] `null` literal
 	- [x] Check operator
 	- [x] Unwrap operator
-    - [ ] `or` for options
+	- [ ] `or` for options
 - [ ] Functions
 	- [x] Function literals
 	- [x] Function types
@@ -54,16 +55,16 @@
 	- [x] Mutable/immutable function arguments
 	- [x] Variadic arguments
 	- [x] Currying support
-    - [ ] Block functions
+	- [ ] Block functions
 	- [ ] `return` keyword
 	- [ ] Recursion
-    - [ ] Optional arguments
-    - [ ] key = value argument passing
+	- [ ] Optional arguments
+	- [ ] key = value argument passing
 - [ ] Characters
 	- [x] `char` type with escape sequences
 	- [x] UTF-8 support
 	- [x] Basic character comparison
-    - [ ] Full character comparison
+	- [ ] Full character comparison
 - [x] Strings
 	- [x] String literals with escape sequences
 	- [x] Stringification operator
