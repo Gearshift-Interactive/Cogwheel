@@ -1,4 +1,4 @@
-alias String = char[];
+public alias String = char[];
 
 public def print = (strs: String...) -> {
     def mut j = 0u;
