@@ -10,6 +10,7 @@ typedef struct Cog_Namespace {
 	NOBU_DA(struct Cog_Namespace *) children;
 	NOBU_DA(Cog_VarInfo) items;
 	NOBU_DA(Cog_AliasInfo) aliases;
+	NOBU_DA(Cog_ImportInfo) publicImports;
 } Cog_Namespace;
 
 Cog_Namespace *Cog_Namespace_make(Cog_TokenPosition name, Cog_Namespace *parent);

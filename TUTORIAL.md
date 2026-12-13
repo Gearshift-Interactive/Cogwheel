@@ -23,12 +23,12 @@ You can cast these types with classical C-style cast:
 
 There are multiple infix math operations:
 - **Addition**: `+`
-- **Substraction**: `-`
+- **Subtraction**: `-`
 - **Multiplication**: `*`
 - **Division**: `/`
 - **Power**:  `^`
 
-All infix operations can only be performed on two numbers of the same type:
+All arithmetic infix operations can only be performed on two numbers of the same type:
 - `53u - 12u`: OK
 - `24.23 * 32.9f`: OK
 - `56u / 5.23f`: ERR
@@ -69,7 +69,7 @@ You can declare a variable with `def` keyword, followed by its name, optionally 
 ```
 def myVar: int = 12;
 ```
-Variables should always be initialized. The language doesn't allow uninitiallized variables.
+Variables should always be initialized. The language doesn't allow uninitialized variables.
 Variables are immutable (constant) by default. You can use `mut` to make them mutable.
 ```
 def let: int = 0;
@@ -80,7 +80,7 @@ let2 = let2 + 1; // OK
 ```
 Assignment as well as declaration return the set variable value, so you can do stuff like this:
 ```
-def variable: uint = def mut variable3: uint = 2u;
+def variable = def mut variable3 = 2u = def mut variable2 = 12u;
 variable2 = variable3 = variable2 + 8;
 ```
 You can also declare a variable without specifying it's type, it will be inferred at compile time:
@@ -130,20 +130,20 @@ def numbers = numbers1 * 2u;
 
 # Strings
 
-Strings are basically nonexistent in this language at runtime. All strings are is
+Strings are basically nonexistent in this language at runtime. All strings are
 just a bunch of syntactical sugar: Strings here are basically an array of characters:
 ```
 def string: char[] = "Hello, Engineer!";
 ```
 That's it.
-Strings can also accept all chars escape sequences, but `\'` was replaces with `\"`.
+Strings can also accept all chars escape sequences, but `\'` was replaced with `\"`.
 
 # Stringification
 
-There is an operator, that converts every atomic type into a string with its representations:
+There is an operator, that converts every atomic type (except char) into a string with its representations:
 ```
-def string1: char[] = $12
-def string2: char[] = $false
+def string1: char[] = $12;
+def string2: char[] = $false;
 ```
 
 # Options
@@ -161,7 +161,7 @@ Unwrap operator will throw a runtime error, if the given value contains `null`.
 To avoid that you can use **check** operator: `?`, that will return `true`, if the value is
 present and `false` when its `null`:
 ```
-def present: bool = request?;
+def present: boolean = request?;
 ```
 
 # Free Blocks
@@ -178,7 +178,7 @@ Block itself creates a new scope, and returns the yielded value.
 
 # Type aliases
 
-You can create type aliases to an existing types like this:
+You can create type aliases to an existing type like this:
 ```
 alias VectorItem = float;
 alias Vector = VectorItem[];
@@ -194,7 +194,7 @@ def vector3: Vector3d = /***/;
 
 # If statement
 
-If statement is an expression that evalueates to different branches depending on the tesult of the given condition.
+If statement is an expression that evaluates to different branches depending on the result of the given condition.
 ```
 def cond: boolean = true;
 def value: int = if(cond) 1 else 2;
@@ -247,7 +247,7 @@ And then it can be called:
 ```
 exit addFunc(3, 51);
 ```
-Functions are fist-class-sitizens, so they can be passed around like every other value.
+Functions are first-class sitizens, so they can be passed around like every other value.
 To annotate function type you can use this syntax:
 ```
 def addFunc: int(int, int) = (a: int, b: int) -> a + b;
@@ -258,12 +258,12 @@ def sort = (mut array: int[] , condition: boolean(int, int)) -> { ... };
 //          ^^^
 def mut array1: int[] = new [ ... ];
 def     array2: int[] = new [ ... ];
-def basicConditon = (int a, int b) -> a > b;
+def basicCondition = (a: int, b: int) -> a > b;
 
-sort(array1, basicConditon); // OK
-sort(array2, basicConditon); // ERR
+sort(array1, basicCondition); // OK
+sort(array2, basicCondition); // ERR
 ```
-You cannot pass immutable refference variables as a mutable function argument.
+You cannot pass immutable reference variables as a mutable function argument.
 Functions are also closures. That means that you can use variables declared outside of function body:
 ```
 def mut globalValue = 0;
@@ -341,21 +341,62 @@ string::println("hello, world!");
 In this example module `main.cog` imports `string.cog` module with `import` keyword. In `string.cog`
 functions `print` and `println` are declared `public`, that means, that they can be accessed from
 outside of this module. All imported modules are namespaced, so you need to prefix modules public
-values with it's name.
+values with its name.
 
 You can also import a module with a pseudoname:
 ```
-// main.cog
 import string as str;
 str::println("Hello, World!");
 ```
 Or you can import items selectively:
 ```
-// main.cog
 import string::{println, /* ... */};
-println("hello, world!");
+println("Hello, World!");
+```
+Or use wildcard syntax which will import everything:
+```
+import string::*;
+println("Hello, World!");
+// this still works
+string::println("Hello, World!");
 ```
 
+## Transitive import
+
+By default whatever the module imported is not seen by other modules importing it. To make the import transitive, use `public` keyword:
+```
+// string.cog
+public alias String = char[];
+public def print = /* ... */
+```
+```
+// util.cog
+public import string;
+public def slice = (source: string::String, from: uint, to: uint) -> /* ... */
+```
+```
+// main.cog
+import util;
+def src = "Hello, World!";
+string::print(util::slice(src, 0u, 4u));
+```
+With wildcard public import the given module also inherits imported symbols:
+```
+// string.cog
+public alias String = char[];
+public def print = /* ... */
+```
+```
+// util.cog
+public import string::*;
+public def slice = (source: string::String, from: uint, to: uint) -> /* ... */
+```
+```
+// main.cog
+import util;
+def src = "Hello, World!";
+util::print(util::slice(src, 0u, 4u));
+```
 
 # `exit`
 

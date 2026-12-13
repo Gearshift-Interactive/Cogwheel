@@ -90,6 +90,7 @@ static bool checkMutable(Cog_Node *node)
 }
 static void analyze(Cog_Node **node, Context context);
 static void analyzeImpl(Cog_Node *node, Context context);
+static void analyzeImport(Cog_Node *node, Context context, bool public);
 static Cog_Node *analyzeScopeExt(Cog_Node *node, Context context)
 {
 	Cog_Node *result = Cog_Node_make(node->pos);
@@ -124,6 +125,10 @@ typedef struct {
 	Cog_TokenPosition *items;
 	size_t count, capacity;
 } Cog_TokenPositionList;
+typedef struct {
+	Cog_Namespace **items;
+	size_t count, capacity;
+} Cog_NamespaceList;
 
 static bool isNamespaceAccessible(Context context, Cog_Namespace *namespace)
 {
@@ -283,6 +288,57 @@ static void appendNamespaces(Nob_String_Builder *sb, Cog_Namespace *namespace)
 		namespace->name.origin + namespace->name.start
 	);
 }
+static Cog_TokenPosition qualifiedName(Cog_Namespace *namespace, Cog_TokenPosition name)
+{
+	Nob_String_Builder sb = {0};
+	appendNamespaces(&sb, namespace);
+	nob_sb_append_buf(&sb, name.origin + name.start, name.length);
+	nob_sb_append_null(&sb);
+	Cog_Bank_handOff(sb.items);
+	return Cog_TokenPosition_fromString(sb.items);
+}
+static Cog_ImportInfo *findPublicValue(Cog_Namespace *namespace, Cog_TokenPosition name)
+{
+	nob_da_foreach(Cog_ImportInfo, import, &namespace->publicImports)
+		if (import->kind == COG_IMPORT_VALUE &&
+			Cog_TokenPosition_eq(&import->name, &name))
+			return import;
+	return NULL;
+}
+static bool hasImportInfo(Cog_ScopeInfo *scope, Cog_ImportInfo *needle)
+{
+	nob_da_foreach(Cog_ImportInfo, import, &scope->imports)
+	{
+		if (import->kind != needle->kind)
+			continue;
+		if (!Cog_TokenPosition_eq(&import->name, &needle->name))
+			continue;
+		if (import->namespace != needle->namespace)
+			continue;
+		if (needle->kind == COG_IMPORT_VALUE &&
+			!Cog_TokenPosition_eq(&import->qualified, &needle->qualified))
+			continue;
+		return true;
+	}
+	return false;
+}
+static void addPublicImport(Cog_Namespace *namespace, Cog_ImportInfo import)
+{
+	nob_da_foreach(Cog_ImportInfo, current, &namespace->publicImports)
+	{
+		if (current->kind != import.kind)
+			continue;
+		if (!Cog_TokenPosition_eq(&current->name, &import.name))
+			continue;
+		if (current->namespace != import.namespace)
+			continue;
+		if (import.kind == COG_IMPORT_VALUE &&
+			!Cog_TokenPosition_eq(&current->qualified, &import.qualified))
+			continue;
+		return;
+	}
+	nob_da_append(&namespace->publicImports, import);
+}
 static void analyzeVarDecl(Cog_Node *node, Context context, bool public)
 {
 	Cog_ScopeInfo *scope = context.scope;
@@ -365,7 +421,8 @@ static Cog_Node *analyzePublic(Cog_Node *node, Context context)
 {
 	if (!(
 		node->public.value->type == COG_NODE_VAR_DECL ||
-		node->public.value->type == COG_NODE_ALIAS
+		node->public.value->type == COG_NODE_ALIAS ||
+		node->public.value->type == COG_NODE_IMPORT
 	)) {
 		Cog_comptimeMessage(COG_MESSAGE_ERRORN, node->public.value->pos,
 			"This can't be public");
@@ -375,6 +432,8 @@ static Cog_Node *analyzePublic(Cog_Node *node, Context context)
 		analyzeVarDecl(node->public.value, context, true);
 	else if (node->public.value->type == COG_NODE_ALIAS)
 		analyzeAlias(node->public.value, context, true);
+	else if (node->public.value->type == COG_NODE_IMPORT)
+		analyzeImport(node->public.value, context, true);
 result:
 	do {
 		Cog_Node *result = node->public.value;
@@ -1227,6 +1286,9 @@ static Cog_Namespace *isValidNamespace
 	// wow
 	bool itemPresent = (bool)Cog_Namespace_searchItemData
 		(foundNamespace, node->infix.right->symbol.token.pos);
+	if (!itemPresent)
+		itemPresent = findPublicValue
+			(foundNamespace, node->infix.right->symbol.token.pos) != NULL;
 	if (itemPresent)
 		return foundNamespace;
 	if (!importMode)
@@ -1334,8 +1396,22 @@ static bool hasImportBinding(Cog_ScopeInfo *scope, Cog_TokenPosition name, Cog_I
 			return true;
 	return false;
 }
+static void importValueWithTarget(
+	Context context,
+	Cog_Namespace *namespace,
+	Cog_TokenPosition name,
+	Cog_TokenPosition qualified
+);
 static void importValue(Context context, Cog_Namespace *namespace, Cog_TokenPosition name)
 {
+	importValueWithTarget(context, namespace, name, qualifiedName(namespace, name));
+}
+static void importValueWithTarget(
+	Context context,
+	Cog_Namespace *namespace,
+	Cog_TokenPosition name,
+	Cog_TokenPosition qualified
+) {
 	if (hasImportBinding(context.scope, name, COG_IMPORT_VALUE))
 	{
 		Cog_comptimeMessage(COG_MESSAGE_ERRORN, name,
@@ -1343,16 +1419,11 @@ static void importValue(Context context, Cog_Namespace *namespace, Cog_TokenPosi
 			Cog_TokenPosition_toString(&name));
 		return;
 	}
-	Nob_String_Builder sb = {0};
-	appendNamespaces(&sb, namespace);
-	nob_sb_append_buf(&sb, name.origin + name.start, name.length);
-	nob_sb_append_null(&sb);
-	Cog_Bank_handOff(sb.items);
 	Cog_ImportInfo import = {
 		.kind = COG_IMPORT_VALUE,
 		.name = name,
 		.namespace = namespace,
-		.qualified = Cog_TokenPosition_fromString(sb.items),
+		.qualified = qualified,
 	};
 	Cog_ScopeInfo_import(context.scope, import);
 }
@@ -1373,15 +1444,136 @@ static void importAlias(Context context, Cog_Namespace *namespace, Cog_TokenPosi
 	};
 	Cog_ScopeInfo_import(context.scope, import);
 }
-static void analyzeSelectiveImport(Cog_Node *node, Context context)
+static void copyImportInfo(Context context, Cog_ImportInfo import)
 {
+	if (!hasImportInfo(context.scope, &import))
+		Cog_ScopeInfo_import(context.scope, import);
+}
+static void applyPublicImports(
+	Context context,
+	Cog_Namespace *namespace,
+	bool reexport,
+	Cog_NamespaceList *visited
+) {
+	nob_da_foreach(Cog_Namespace *, seen, visited)
+		if (*seen == namespace)
+			return;
+	da_append(visited, namespace);
+	nob_da_foreach(Cog_ImportInfo, import, &namespace->publicImports)
+	{
+		if (import->kind == COG_IMPORT_NAMESPACE)
+		{
+			copyImportInfo(context, *import);
+			if (reexport && context.namespace != namespace)
+				addPublicImport(context.namespace, *import);
+			applyPublicImports(context, import->namespace, reexport, visited);
+		}
+		else if (import->kind == COG_IMPORT_VALUE)
+		{
+			Cog_ImportInfo visible = {
+				.kind = COG_IMPORT_VALUE,
+				.name = qualifiedName(namespace, import->name),
+				.namespace = import->namespace,
+				.qualified = import->qualified,
+			};
+			copyImportInfo(context, visible);
+		}
+	}
+}
+static void importAllPublicItems(
+	Context context,
+	Cog_Namespace *namespace,
+	bool public,
+	Cog_NamespaceList *visited
+) {
+	importNamespace(context, namespace);
+	Cog_ImportInfo namespaceImport = {
+		.kind = COG_IMPORT_NAMESPACE,
+		.name = namespace->name,
+		.namespace = namespace,
+	};
+	if (public)
+		addPublicImport(context.namespace, namespaceImport);
+	nob_da_foreach(Cog_VarInfo, item, &namespace->items)
+	{
+		importValue(context, namespace, item->name);
+		if (public)
+		{
+			Cog_ImportInfo import = {
+				.kind = COG_IMPORT_VALUE,
+				.name = item->name,
+				.namespace = namespace,
+				.qualified = qualifiedName(namespace, item->name),
+			};
+			addPublicImport(context.namespace, import);
+		}
+	}
+	nob_da_foreach(Cog_AliasInfo, alias, &namespace->aliases)
+	{
+		importAlias(context, namespace, *alias->name, alias->type);
+		if (public)
+			Cog_Namespace_addAlias(context.namespace, *alias);
+	}
+	nob_da_foreach(Cog_ImportInfo, import, &namespace->publicImports)
+	{
+		if (import->kind == COG_IMPORT_NAMESPACE)
+		{
+			copyImportInfo(context, *import);
+			if (public)
+				addPublicImport(context.namespace, *import);
+		}
+		else if (import->kind == COG_IMPORT_VALUE)
+		{
+			importValueWithTarget(context, namespace, import->name, import->qualified);
+			if (public)
+			{
+				Cog_ImportInfo value = {
+					.kind = COG_IMPORT_VALUE,
+					.name = import->name,
+					.namespace = namespace,
+					.qualified = import->qualified,
+				};
+				addPublicImport(context.namespace, value);
+			}
+		}
+	}
+	applyPublicImports(context, namespace, public, visited);
+}
+static void analyzeSelectiveImport(
+	Cog_Node *node,
+	Context context,
+	bool public,
+	Cog_NamespaceList *visited
+) {
 	nob_da_foreach(Cog_ImportTarget, target, &node->import.targets)
 	{
 		Cog_Namespace *namespace =
 			resolveImportPath(context, &target->path, target->path.count);
+		if (target->isWildcard)
+		{
+			if (!namespace)
+			{
+				Cog_comptimeMessage(COG_MESSAGE_ERRORN,
+					target->path.items[target->path.count - 1],
+					"Undefined namespace");
+				continue;
+			}
+			importAllPublicItems(context, namespace, public, visited);
+			continue;
+		}
 		if (namespace)
 		{
 			importNamespace(context, namespace);
+			if (public)
+			{
+				Cog_ImportInfo import = {
+					.kind = COG_IMPORT_NAMESPACE,
+					.name = namespace->name,
+					.namespace = namespace,
+				};
+				addPublicImport(context.namespace, import);
+			}
+			applyPublicImports(context, namespace, public, visited);
 			continue;
 		}
 		if (target->isNamespace)
@@ -1401,35 +1593,81 @@ static void analyzeSelectiveImport(Cog_Node *node, Context context)
 			continue;
 		}
 		importNamespace(context, parent);
+		if (public)
+		{
+			Cog_ImportInfo import = {
+				.kind = COG_IMPORT_NAMESPACE,
+				.name = parent->name,
+				.namespace = parent,
+			};
+			addPublicImport(context.namespace, import);
+		}
 		Cog_TokenPosition name = target->path.items[target->path.count - 1];
 		bool found = false;
 		Cog_AliasInfo *alias = Cog_Namespace_searchAliasData(parent, name);
 		if (alias)
 		{
 			importAlias(context, parent, name, alias->type);
+			if (public)
+				Cog_Namespace_addAlias(context.namespace, *alias);
 			found = true;
 		}
-		if (Cog_Namespace_searchItemData(parent, name))
+		Cog_VarInfo *item = Cog_Namespace_searchItemData(parent, name);
+		if (item)
 		{
 			importValue(context, parent, name);
+			if (public)
+			{
+				Cog_ImportInfo import = {
+					.kind = COG_IMPORT_VALUE,
+					.name = name,
+					.namespace = parent,
+					.qualified = qualifiedName(parent, name),
+				};
+				addPublicImport(context.namespace, import);
+			}
+			found = true;
+		}
+		Cog_ImportInfo *publicValue = findPublicValue(parent, name);
+		if (publicValue)
+		{
+			importValueWithTarget(context, parent, name, publicValue->qualified);
+			if (public)
+			{
+				Cog_ImportInfo import = {
+					.kind = COG_IMPORT_VALUE,
+					.name = name,
+					.namespace = parent,
+					.qualified = publicValue->qualified,
+				};
+				addPublicImport(context.namespace, import);
+			}
 			found = true;
 		}
 		if (!found)
 			Cog_comptimeMessage(COG_MESSAGE_ERRORN, name,
 				"Undefined public item");
+		applyPublicImports(context, parent, public, visited);
 	}
 }
-static void analyzeImport(Cog_Node *node, Context context)
+static void analyzeImport(Cog_Node *node, Context context, bool public)
 {
+	Cog_NamespaceList visited = {0};
 	if (node->import.selective)
 	{
-		analyzeSelectiveImport(node, context);
+		analyzeSelectiveImport(node, context, public, &visited);
 		node->retType = &COG_TYPE_VOID_OBJ;
+		if (visited.items)
+			free(visited.items);
 		return;
 	}
 	Cog_Namespace *foundNamespace;
 	if (!(foundNamespace = isValidNamespace(node->import.value, context.scope, context.namespace, true, true)))
+	{
+		if (visited.items)
+			free(visited.items);
 		return;
+	}
 	if (node->import.hasAlias)
 	{
 		nob_da_foreach(Cog_ImportInfo, import, &context.scope->imports)
@@ -1439,6 +1677,8 @@ static void analyzeImport(Cog_Node *node, Context context)
 				Cog_comptimeMessage(COG_MESSAGE_ERRORN, node->import.alias,
 					"Namespace alias %s already exists",
 					Cog_TokenPosition_toString(&node->import.alias));
+				if (visited.items)
+					free(visited.items);
 				return;
 			}
 	}
@@ -1449,6 +1689,11 @@ static void analyzeImport(Cog_Node *node, Context context)
 		.isAlias = node->import.hasAlias,
 	};
 	Cog_ScopeInfo_import(context.scope, import);
+	if (public)
+		addPublicImport(context.namespace, import);
+	applyPublicImports(context, foundNamespace, public, &visited);
+	if (visited.items)
+		free(visited.items);
 	node->retType = &COG_TYPE_VOID_OBJ;
 }
 static void analyzeImpl(Cog_Node *node, Context context)
@@ -1490,7 +1735,7 @@ static void analyzeImpl(Cog_Node *node, Context context)
 	case COG_NODE_TOSTRING: analyzeToString(node, context); break;
 	case COG_NODE_PUBLIC: Cog_comptimeMessage(COG_MESSAGE_ERROR, node->pos, "Illegal node"); break;
 	case COG_NODE_NAMESPACE: analyzeNamespace(node, context); break;
-	case COG_NODE_IMPORT: analyzeImport(node, context); break;
+	case COG_NODE_IMPORT: analyzeImport(node, context, false); break;
 	}
 }
 static void analyze(Cog_Node **node, Context context)

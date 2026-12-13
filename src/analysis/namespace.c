@@ -42,6 +42,18 @@ void Cog_Namespace_printImpl(const Cog_Namespace *this, size_t indent)
 			Cog_Type_toString(alias->type)
 		);
 	}
+	nob_da_foreach(Cog_ImportInfo, import, &this->publicImports)
+	{
+		printIndent(indent + 1);
+		printf("public ");
+		if (import->kind == COG_IMPORT_NAMESPACE)
+			printf("namespace ");
+		else if (import->kind == COG_IMPORT_VALUE)
+			printf("value ");
+		else
+			printf("alias ");
+		printf("%s;\n", Cog_TokenPosition_toString(&import->name));
+	}
 	nob_da_foreach(Cog_Namespace *, child, &this->children)
 		Cog_Namespace_printImpl(*child, indent + 1);
 	printIndent(indent); printf("}\n");
@@ -110,5 +122,7 @@ void Cog_Namespace_free(Cog_Namespace *this)
 		free(this->items.items);
 	if (this->aliases.items)
 		free(this->aliases.items);
+	if (this->publicImports.items)
+		free(this->publicImports.items);
 	free(this);
 }

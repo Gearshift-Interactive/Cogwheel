@@ -79,7 +79,7 @@
 	- [x] Modules in folders
 	- [x] Module pseudonames
 	- [x] Selective import
-	- [ ] Public imports
+	- [x] Public imports
 	- [ ] Additional linkage
 - [ ] Namespaces
 	- [x] Namespace base

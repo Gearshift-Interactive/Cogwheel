@@ -78,6 +78,7 @@ typedef struct {
 typedef struct {
 	Cog_ImportPath path;
 	bool isNamespace;
+	bool isWildcard;
 } Cog_ImportTarget;
 
 typedef struct {

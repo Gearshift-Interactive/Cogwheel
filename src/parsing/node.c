@@ -114,7 +114,10 @@ void Cog_Node_printImpl(const Cog_Node *node, const size_t indent)
 			nob_da_foreach(Cog_ImportTarget, target, &node->import.targets)
 			{
 				printIndent(indent + 1);
-				printf(target->isNamespace ? "namespace " : "item ");
+				if (target->isWildcard)
+					printf("wildcard ");
+				else
+					printf(target->isNamespace ? "namespace " : "item ");
 				printImportPath(&target->path);
 				printf("\n");
 			}

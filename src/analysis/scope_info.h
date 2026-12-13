@@ -1,21 +1,6 @@
 #include "var_info.h"
 #include "namespace.h"
 
-typedef enum {
-	COG_IMPORT_NAMESPACE,
-	COG_IMPORT_VALUE,
-	COG_IMPORT_ALIAS,
-} Cog_ImportKind;
-
-typedef struct {
-	Cog_TokenPosition name;
-	Cog_TokenPosition qualified;
-	Cog_Namespace *namespace;
-	Cog_Type *type;
-	Cog_ImportKind kind;
-	bool isAlias;
-} Cog_ImportInfo;
-
 typedef struct Cog_ScopeInfo {
 	NOBU_DA(Cog_VarInfo) vars;
 	NOBU_DA(Cog_AliasInfo) aliases;

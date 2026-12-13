@@ -597,27 +597,43 @@ static void parseImportSelections(
 		da_append(&path, name.pos);
 		if (
 			Cog_TokenStream_peek(tokens)->type == COG_TOKEN_NP_ACCESS &&
-			Cog_TokenStream_peekForward(tokens, 1)->type == COG_TOKEN_LBRACE
+			Cog_TokenStream_peekForward(tokens, 1)->type == COG_TOKEN_MUL
 		)
-			Cog_TokenStream_consume(tokens);
-		if (Cog_TokenStream_peek(tokens)->type == COG_TOKEN_LBRACE)
 		{
+			Cog_TokenStream_consume(tokens);
 			Cog_TokenStream_consume(tokens);
 			Cog_ImportTarget target = {
 				.path = path,
-				.isNamespace = true,
+				.isWildcard = true,
 			};
 			da_append(targets, target);
-			parseImportSelections(tokens, path.items, path.count, targets);
-			TokenStream_consumeExpect(tokens, COG_TOKEN_RBRACE);
 		}
 		else
 		{
-			Cog_ImportTarget target = {
-				.path = path,
-				.isNamespace = false,
-			};
-			da_append(targets, target);
+			if (
+				Cog_TokenStream_peek(tokens)->type == COG_TOKEN_NP_ACCESS &&
+				Cog_TokenStream_peekForward(tokens, 1)->type == COG_TOKEN_LBRACE
+			)
+				Cog_TokenStream_consume(tokens);
+			if (Cog_TokenStream_peek(tokens)->type == COG_TOKEN_LBRACE)
+			{
+				Cog_TokenStream_consume(tokens);
+				Cog_ImportTarget target = {
+					.path = path,
+					.isNamespace = true,
+				};
+				da_append(targets, target);
+				parseImportSelections(tokens, path.items, path.count, targets);
+				TokenStream_consumeExpect(tokens, COG_TOKEN_RBRACE);
+			}
+			else
+			{
+				Cog_ImportTarget target = {
+					.path = path,
+					.isNamespace = false,
+				};
+				da_append(targets, target);
+			}
 		}
 		if (Cog_TokenStream_peek(tokens)->type == COG_TOKEN_COMMA)
 		{
@@ -861,6 +877,17 @@ parseWith:
 		while (Cog_TokenStream_peek(tokens)->type == COG_TOKEN_NP_ACCESS)
 		{
 			Cog_TokenStream_consume(tokens);
+			if (Cog_TokenStream_peek(tokens)->type == COG_TOKEN_MUL)
+			{
+				Cog_TokenStream_consume(tokens);
+				selective = true;
+				Cog_ImportTarget wildcard = {
+					.path = path,
+					.isWildcard = true,
+				};
+				da_append(&result->import.targets, wildcard);
+				break;
+			}
 			if (Cog_TokenStream_peek(tokens)->type == COG_TOKEN_LBRACE)
 			{
 				selective = true;
