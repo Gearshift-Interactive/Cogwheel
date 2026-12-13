@@ -6,7 +6,7 @@ alias VectorAction = float(float, float);
 def Vector2d = (x: float, y: float): Vector -> new [x, y];
 def Vector3d = (x: float, y: float, z: float): Vector -> new [x, y, z];
 def Vector4d = (x: float, y: float, z: float, w: float): Vector -> new [x, y, z, w];
-def Vector_elementwise = (action: VectorAction) -> (a: Vector, other: Vector...): Vector -> {
+def Vector_elementwise = (action: VectorAction) -> (a: Vector, other: Vector...): Vector {
     import util::{panic};
     def mut result = new [#a; 0f];
     result[0] = a[0];
@@ -27,13 +27,13 @@ def Vector_elementwise = (action: VectorAction) -> (a: Vector, other: Vector...)
         };
         j = j + 1;
     };
-    yield result;
+    return result;
 };
 def Vector_add = Vector_elementwise((a: float, b: float): float -> a + b);
 def Vector_sub = Vector_elementwise((a: float, b: float): float -> a - b);
 def Vector_mul = Vector_elementwise((a: float, b: float): float -> a * b);
 def Vector_div = Vector_elementwise((a: float, b: float): float -> a / b);
-def Vector_toString = (this: Vector): String -> {
+def Vector_toString = (this: Vector): String {
     def mut result = "Vector" + $#this + "d(";
     def mut i = 0u;
     while i < #this
@@ -45,7 +45,7 @@ def Vector_toString = (this: Vector): String -> {
                 ", ";
         i = i + 1;
     };
-    yield result;
+    return result;
 };
 
 def vector1 = Vector2d(1.0, 0.5);

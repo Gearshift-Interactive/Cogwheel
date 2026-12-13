@@ -15,6 +15,7 @@ typedef struct Cog_BlockContext {
 			Cog_Type *retType;
 		} block, loop;
 	};
+	bool isFunctionBody;
 	struct Cog_BlockContext *parent;
 } Cog_BlockContext;
 

@@ -10,6 +10,9 @@ typedef struct {
 	Cog_ScopeInfo *scope;
 	Cog_BlockContext *blockContext;
 	Cog_Namespace *namespace;
+	Cog_Type *functionRetType;
+	Cog_Node *functionBody;
+	bool inFunction;
 } Context;
 
 static bool isNodeFinal(Cog_Node *node)
@@ -48,6 +51,7 @@ static bool isNodeFinal(Cog_Node *node)
 	case COG_NODE_NAMESPACE:
 		return false;
 	case COG_NODE_EXIT:
+	case COG_NODE_RETURN:
 	case COG_NODE_YIELD:
 	case COG_NODE_BREAK:
 		return true;
@@ -347,6 +351,8 @@ static void specializeNode(Context context, Cog_Node *node, Cog_Type *expected)
 	if (
 		node->type == COG_NODE_INFIX &&
 		node->infix.type == COG_INFIX_FUNC &&
+		!node->infix.funcBlock &&
+		!node->infix.funcRetType &&
 		expected->kind == COG_TYPE_FUNCTION
 	) {
 		specializeNode(context, node->infix.right, expected->function.retType);
@@ -469,7 +475,9 @@ static void defaultUniversal(Context context, Cog_Node *node)
 	}
 	if (
 		node->type == COG_NODE_INFIX &&
-		node->infix.type == COG_INFIX_FUNC
+		node->infix.type == COG_INFIX_FUNC &&
+		!node->infix.funcBlock &&
+		!node->infix.funcRetType
 	) {
 		defaultUniversal(context, node->infix.right);
 		if (node->retType && node->retType->kind == COG_TYPE_FUNCTION)
@@ -703,11 +711,13 @@ result:
 }
 static void analyzeBlock(Cog_Node *node, Context context)
 {
+	bool isFunctionBody = context.functionBody == node;
 	if (node->block.type == COG_BLOCK_REGULAR)
 	{
 		Cog_BlockContext childBlockContext = (Cog_BlockContext){
 			.type = CONT_BLOCK,
 			.parent = context.blockContext,
+			.isFunctionBody = isFunctionBody,
 		};
 		Context childContext = context;
 		childContext.blockContext = &childBlockContext;
@@ -724,7 +734,11 @@ static void analyzeBlock(Cog_Node *node, Context context)
 			analyze(child, context);
 		node->retType = &COG_TYPE_VOID_OBJ;
 	}
-	if (!isNodeFinal(node) && node->retType != &COG_TYPE_VOID_OBJ)
+	if (
+		!isFunctionBody &&
+		!isNodeFinal(node) &&
+		node->retType != &COG_TYPE_VOID_OBJ
+	)
 		Cog_comptimeMessage(COG_MESSAGE_ERRORN, node->block.posEnd,
 			"Missing yield statement");
 }
@@ -761,7 +775,11 @@ static void analyzeInfix(Cog_Node *node, Context context)
 		node->infix.type == COG_INFIX_ADD ||
 		node->infix.type == COG_INFIX_SUB ||
 		node->infix.type == COG_INFIX_DIV ||
-		node->infix.type == COG_INFIX_POW
+		node->infix.type == COG_INFIX_POW ||
+		(
+			node->infix.type == COG_INFIX_MUL &&
+			left->retType->kind != COG_TYPE_ARRAY
+		)
 	) {
 		if (isUniversalType(left) && isUniversalType(right))
 		{}
@@ -853,10 +871,27 @@ static void analyzeInfix(Cog_Node *node, Context context)
 				return;
 			}
 		}
+		Cog_Node *body = node->infix.right;
+		Cog_Type *annotated = node->infix.funcRetType;
+		if (annotated)
+			resolveAlias(context, &annotated);
 		Context childContext = context;
 		childContext.scope = childScope;
 		childContext.blockContext = &childBlockContext;
-		node->infix.right = analyzeScopeFunc(node->infix.right, childContext);
+		if (node->infix.funcBlock)
+		{
+			childContext.inFunction = true;
+			childContext.functionBody = body;
+			childContext.functionRetType =
+				annotated ? annotated : &COG_TYPE_VOID_OBJ;
+		}
+		else
+		{
+			childContext.inFunction = false;
+			childContext.functionBody = NULL;
+			childContext.functionRetType = NULL;
+		}
+		node->infix.right = analyzeScopeFunc(body, childContext);
 		Cog_ScopeInfo_free(childScope);
 		free(childScope);
 		node->retType = calloc(1, sizeof *node->retType);
@@ -880,17 +915,27 @@ static void analyzeInfix(Cog_Node *node, Context context)
 			da_append(&node->retType->function.args, info);
 		}
 		Cog_Bank_handOff(node->retType->function.args.items);
-		if (node->infix.funcRetType)
+		if (node->infix.funcBlock)
 		{
-			resolveAlias(context, &node->infix.funcRetType);
-			if (!Cog_Type_areCompatible(node->infix.funcRetType, node->infix.right->retType))
-			{
-				Cog_comptimeMessage(COG_MESSAGE_ERRORN, node->infix.right->pos,
-					"Function return value type doesn't match with function's signature");
-				return;
-			}
+			if (!body->hasReturn)
+				Cog_comptimeMessage(COG_MESSAGE_ERRORN, body->pos,
+					"Function must contain a return statement");
+			node->retType->function.retType =
+				annotated ? annotated : &COG_TYPE_VOID_OBJ;
 		}
-		node->retType->function.retType = node->infix.right->retType;
+		else if (annotated)
+		{
+			specializeNode(context, node->infix.right, annotated);
+			if (!Cog_Type_areCompatible(
+				annotated,
+				node->infix.right->retType
+			)) Cog_comptimeMessage(COG_MESSAGE_ERRORN,
+				node->infix.right->pos,
+				"Function return value type doesn't match with function's signature");
+			node->retType->function.retType = annotated;
+		}
+		else
+			node->retType->function.retType = node->infix.right->retType;
 		// printf("%s\n", Cog_Type_toString(node->retType));
 		// fflush(stdout);
 	}
@@ -1029,6 +1074,12 @@ static void analyzeYield(Cog_Node *node, Context context)
 			"You can't use \"yield\" in non-block context");
 		return;
 	}
+	if (operatingBlockContext->isFunctionBody)
+	{
+		Cog_comptimeMessage(COG_MESSAGE_ERRORN, node->pos,
+			"Use \"return\" in function bodies");
+		return;
+	}
 	// node->retType = node->yield.value->retType;
 	node->retType = &COG_TYPE_VOID_OBJ;
 	if (!operatingBlockContext->block.retType)
@@ -1037,6 +1088,41 @@ static void analyzeYield(Cog_Node *node, Context context)
 		if (operatingBlockContext->block.retType != node->yield.value->retType)
 			Cog_comptimeMessage(COG_MESSAGE_ERRORN, node->yield.value->pos,
 				"Block can't yield multiple data types at once");
+}
+static void analyzeReturn(Cog_Node *node, Context context)
+{
+	node->retType = &COG_TYPE_VOID_OBJ;
+	if (!context.inFunction || !context.functionBody)
+	{
+		Cog_comptimeMessage(COG_MESSAGE_ERRORN, node->pos,
+			"You can't use \"return\" outside a block function");
+		return;
+	}
+	context.functionBody->hasReturn = true;
+	if (!node->returnStmt.value)
+	{
+		if (context.functionRetType != &COG_TYPE_VOID_OBJ)
+			Cog_comptimeMessage(COG_MESSAGE_ERRORN, node->pos,
+				"Function must return a value of type %s",
+				Cog_Type_toString(context.functionRetType));
+		return;
+	}
+	if (context.functionRetType == &COG_TYPE_VOID_OBJ)
+	{
+		Cog_comptimeMessage(COG_MESSAGE_ERRORN, node->returnStmt.value->pos,
+			"Can't return a value from a void function");
+		return;
+	}
+	analyze(&node->returnStmt.value, context);
+	specializeNode(context, node->returnStmt.value, context.functionRetType);
+	if (!Cog_Type_areCompatible(
+		context.functionRetType,
+		node->returnStmt.value->retType
+	)) Cog_comptimeMessage(COG_MESSAGE_ERRORN,
+		node->returnStmt.value->pos,
+		"Return value type %s doesn't match function return type %s",
+		Cog_Type_toString(node->returnStmt.value->retType),
+		Cog_Type_toString(context.functionRetType));
 }
 static void analyzeIf(Cog_Node *node, Context context)
 {
@@ -2084,6 +2170,7 @@ static void analyzeImpl(Cog_Node *node, Context context)
 	case COG_NODE_FALSE_:
 	case COG_NODE_TRUE_: analyzeBool(node, context); break;
 	case COG_NODE_YIELD: analyzeYield(node, context); break;
+	case COG_NODE_RETURN: analyzeReturn(node, context); break;
 	case COG_NODE_IF: analyzeIf(node, context); break;
 	case COG_NODE_NOT: analyzeNot(node, context); break;
 	case COG_NODE_WHILE: analyzeWhile(node, context); break;

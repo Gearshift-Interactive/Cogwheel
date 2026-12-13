@@ -49,6 +49,7 @@ static const SymbolInfo KEYWORDS[] = {
 	{ "char", COG_TOKEN_CHAR_T },
 
 	{ "exit", COG_TOKEN_EXIT },
+	{ "return", COG_TOKEN_RETURN },
 	{ "mut", COG_TOKEN_MUT },
 	{ "true", COG_TOKEN_TRUE_ },
 	{ "false", COG_TOKEN_FALSE_ },

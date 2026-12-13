@@ -37,6 +37,7 @@ typedef enum {
 	COG_X(INFIX) \
 	COG_X(NEGATION) \
 	COG_X(EXIT) \
+	COG_X(RETURN) \
 	COG_X(CAST) \
 	COG_X(VAR_DECL) \
 	COG_X(SCOPE) \
@@ -113,6 +114,7 @@ typedef struct Cog_Node {
 			struct Cog_Node *left, *right;
 			Cog_InfixType type;
 			Cog_Type *funcRetType;  // only for function declaration
+			bool funcBlock;
 		} infix;
 		struct {
 			struct Cog_Node *assign;
@@ -122,6 +124,9 @@ typedef struct Cog_Node {
 			struct Cog_Node *value;
 		} exit, negation, yield, not, loopBreak, sizeOf, unwrap, check,
 		toString, public;
+		struct {
+			struct Cog_Node *value;
+		} returnStmt;
 		struct {
 			struct Cog_Node *value;
 			Cog_TokenPosition alias;
@@ -198,6 +203,7 @@ typedef struct Cog_Node {
 	};
 	Cog_Type *retType;
 	bool unreachable;
+	bool hasReturn;
 	Cog_TokenPosition pos;
 } Cog_Node;
 

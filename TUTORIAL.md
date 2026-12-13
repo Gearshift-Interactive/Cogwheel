@@ -243,11 +243,25 @@ exit while i < 100 {
 
 # Functions
 
-Functions can be created with **function literals** like this:
+Functions can be created with **function literals**. There are two kinds of functions:
+- Expression functoins
+Evaluate an expression after an arrow
 ```
+// return type inferred
 def addFunc = (a: int, b: int) -> a + b;
+// explicit return type
+def addFunc = (a: int, b: int): int -> a + b;
 ```
-And then it can be called:
+- Block functions
+Evaluate a block with no arrow and use `return` keyword
+```
+def addFunc = (a: int, b: int): int {
+	return a + b;
+};
+// note, that in case of block functions when return type is not specified it is not inferred,
+// but treated as void
+```
+And then function can be called:
 ```
 exit addFunc(3, 51);
 ```

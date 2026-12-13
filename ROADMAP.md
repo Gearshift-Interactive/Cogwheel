@@ -55,8 +55,8 @@
 	- [x] Mutable/immutable function arguments
 	- [x] Variadic arguments
 	- [x] Currying support
-	- [ ] Block functions
-	- [ ] `return` keyword
+	- [x] Block functions
+	- [x] `return` keyword
 	- [ ] Recursion
 	- [ ] Optional arguments
 	- [ ] key = value argument passing

@@ -718,6 +718,17 @@ static Cog_Node *parseExprHead(Cog_TokenStream *tokens)
 	{
 		return parseVarDecl(tokens);
 	}
+	else if (peek->type == COG_TOKEN_RETURN) // return keyword
+	{
+		Cog_Node *result = Cog_Node_make(Cog_TokenStream_consume(tokens).pos);
+		result->type = COG_NODE_RETURN;
+		if (Cog_TokenStream_peek(tokens)->type != COG_TOKEN_SEMICOLON)
+		{
+			result->returnStmt.value = parseExpr(tokens, 0);
+			compactTuple(&result->returnStmt.value);
+		}
+		return result;
+	}
 	else if (peek->type == COG_TOKEN_EXIT) // exit keyword
 	{
 		Cog_Node *result = Cog_Node_make(Cog_TokenStream_consume(tokens).pos);
@@ -958,6 +969,17 @@ static Cog_Node *parseExprTail(Cog_TokenStream *tokens, float parentBind, Cog_No
 	while (Cog_TokenStream_peek(tokens))
 	{
 		Cog_Token *op = Cog_TokenStream_peek(tokens);
+		if (left->type == COG_NODE_TUPLE && op->type == COG_TOKEN_LBRACE)
+		{
+			Cog_Node *result = Cog_Node_makeRaw();
+			result->type = COG_NODE_INFIX;
+			result->infix.type = COG_INFIX_FUNC;
+			result->infix.left = left;
+			result->infix.funcBlock = true;
+			result->pos = left->pos;
+			result->infix.right = parseBlock(tokens);
+			return result;
+		}
 		if (isTailToken(op->type)) break;
 		if (
 			left->type == COG_NODE_TUPLE &&
@@ -1008,7 +1030,7 @@ static Cog_Node *parseExprTail(Cog_TokenStream *tokens, float parentBind, Cog_No
 		}
 		else if (op->type == COG_TOKEN_COLON) // function parameter
 		{
-			if (left->type == COG_NODE_TUPLE || left->type == COG_NODE_PARAMETER)
+			if (left->type == COG_NODE_TUPLE)
 			{
 				Cog_TokenStream_consume(tokens);
 				Cog_Node *result = Cog_Node_makeRaw();
@@ -1016,6 +1038,13 @@ static Cog_Node *parseExprTail(Cog_TokenStream *tokens, float parentBind, Cog_No
 				result->infix.type = COG_INFIX_FUNC;
 				result->infix.left = left;
 				result->infix.funcRetType = parseType(tokens);
+				if (Cog_TokenStream_peek(tokens)->type == COG_TOKEN_LBRACE)
+				{
+					result->infix.funcBlock = true;
+					result->pos = left->pos;
+					result->infix.right = parseBlock(tokens);
+					return result;
+				}
 				Cog_Token arrow = TokenStream_consumeExpect(tokens, COG_TOKEN_ARROW);
 				result->pos = arrow.pos;
 				result->infix.right = parseExpr(tokens, getBindingFor(arrow).right);

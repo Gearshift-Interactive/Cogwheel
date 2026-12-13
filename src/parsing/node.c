@@ -85,6 +85,18 @@ void Cog_Node_printImpl(const Cog_Node *node, const size_t indent)
 	case COG_NODE_EXIT:
 		printf("(exit\n");
 		goto single;
+	case COG_NODE_RETURN:
+		printf("(return");
+		if (node->returnStmt.value)
+		{
+			printf("\n");
+			printIndent(indent + 1);
+			Cog_Node_printImpl(node->returnStmt.value, indent + 1);
+			printf("\n");
+			printIndent(indent);
+		}
+		printf(")");
+		break;
 	case COG_NODE_NOT:
 		printf("(not\n");
 		goto single;
@@ -391,6 +403,10 @@ static void Cog_Node_visitChildren(
 	case COG_NODE_PUBLIC:
 	case COG_NODE_NAMESPACE:
 		traversalFunction(node->exit.value, callback, userdata);
+		break;
+	case COG_NODE_RETURN:
+		if (node->returnStmt.value)
+			traversalFunction(node->returnStmt.value, callback, userdata);
 		break;
 	case COG_NODE_IMPORT:
 		if (node->import.value)

@@ -6,6 +6,7 @@ typedef enum {
 	CONT_NULL = 0,
 	CONT_BLOCK,
 	CONT_LOOP,
+	CONT_FUNCTION,
 } ContextType;
 
 typedef struct Context {
@@ -20,6 +21,10 @@ typedef struct Context {
 			struct { size_t *items, count, capacity; } breaks;
 			size_t length;
 		} loop;
+		struct {
+			size_t *items;
+			size_t count, capacity;
+		} function;
 	};
 	struct Context *parent;
 } Context;
@@ -40,6 +45,18 @@ static size_t Context_findParentDepth(Context *this, ContextType type)
 		else
 			result++;
 	COG_PANIC("Couln't find scope parent");
+}
+static size_t Context_countBlockScopes(Context *this, ContextType type)
+{
+	size_t result = 0;
+	for (Context *current = this; current; current = current->parent)
+	{
+		if (current->type == type)
+			return result;
+		if (current->type == CONT_BLOCK)
+			result++;
+	}
+	COG_PANIC("Couln't find function context");
 }
 
 #define PUSH_OP(OP) do { \
@@ -72,6 +89,7 @@ __attribute__((unused)) static void *Chunk_acquireData(Cog_ChunkBuilder *this, s
 }
 
 static Cog_ChunkBuilder compileImpl(const Cog_Node *tree, bool shouldFree);
+static Cog_ChunkBuilder compileFunctionBody(const Cog_Node *tree);
 static size_t compileNode(Cog_ChunkBuilder *this, const Cog_Node *node, Context *context);
 
 static size_t compileCast(Cog_ChunkBuilder *this, const Cog_Node *node, __attribute__((unused)) Context *context)
@@ -185,7 +203,7 @@ static size_t compileInfix(Cog_ChunkBuilder *this, const Cog_Node *node, Context
 	switch (node->infix.type)
 	{
 	case COG_INFIX_FUNC: {
-		Cog_ChunkBuilder funcChunk = compileImpl(node->infix.right->scope.child, false);
+		Cog_ChunkBuilder funcChunk = compileFunctionBody(node->infix.right->scope.child);
 		da_append(&this->functions, Cog_ChunkBuilder_finalize(funcChunk));
 		PUSH_OP(COG_OP_CLOAD_FUNC);
 		PUSH_DATA(size_t, this->functions.count - 1);
@@ -504,6 +522,19 @@ static size_t compileNode(Cog_ChunkBuilder *this, const Cog_Node *node, Context 
 	case COG_NODE_FALSE_:
 		PUSH_OP(COG_OP_CLOAD_FALSE);
 		break;
+	case COG_NODE_RETURN:
+		workingContext = Context_findParent(context, CONT_FUNCTION);
+		if (!workingContext)
+			COG_PANIC("Return outside function");
+		if (node->returnStmt.value)
+			compileNode(this, node->returnStmt.value, context);
+		depth = Context_countBlockScopes(context, CONT_FUNCTION);
+		for (size_t i = 0; i < depth; i++)
+			PUSH_OP(COG_OP_SCOPE_EXIT);
+		PUSH_OP(COG_OP_JUMPF);
+		da_append(&workingContext->function, this->instr.count);
+		PUSH_DATA(size_t, 0);
+		break;
 	case COG_NODE_YIELD:
 		workingContext = Context_findParent(context, CONT_BLOCK);
 		compileNode(this, node->yield.value, context);
@@ -755,6 +786,19 @@ static size_t compileNode(Cog_ChunkBuilder *this, const Cog_Node *node, Context 
 	return resultSize;
 }
 
+static Cog_ChunkBuilder compileFunctionBody(const Cog_Node *tree)
+{
+	Cog_ChunkBuilder result = {0};
+	Context context = {
+		.type = CONT_FUNCTION,
+	};
+	compileNode(&result, tree, &context);
+	da_foreach(size_t, ret, &context.function)
+		*(size_t*)(result.instr.items + *ret) = result.instr.count - *ret;
+	if (context.function.items)
+		free(context.function.items);
+	return result;
+}
 static Cog_ChunkBuilder compileImpl(const Cog_Node *tree, bool shouldFree)
 {
 	Cog_ChunkBuilder result = {0};
