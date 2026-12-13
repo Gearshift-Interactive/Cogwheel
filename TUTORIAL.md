@@ -308,7 +308,7 @@ Variadic argument must be the last argument.
 You can separate your project into multiple different files. Each file is a module.
 ```
 // string.cog
-alias String = char[];
+public alias String = char[];
 public def print = (strs: String...) -> {
     def mut j = 0u;
     while (j < #strs)

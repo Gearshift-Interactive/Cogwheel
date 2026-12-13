@@ -491,7 +491,7 @@ static void analyzeInfix(Cog_Node *node, Context context)
 		node->retType = calloc(1, sizeof *node->retType);
 		Cog_Bank_handOff(node->retType);
 		node->retType->kind = COG_TYPE_FUNCTION;
-		node->retType->function.retType = right->retType;
+		node->retType->function.retType = node->infix.right->retType;
 		da_foreach(Cog_Node*, arg, &left->tuple)
 		{
 			if ((*arg)->funcParam.isVarArg)

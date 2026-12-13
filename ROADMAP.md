@@ -76,7 +76,7 @@
 	- [x] Local imports
 	- [x] AST amalgamation
 	- [x] Transitive imports fix
-	- [ ] Modules in folders
+	- [x] Modules in folders
 	- [ ] Module pseudonames
 	- [ ] Public imports
 	- [ ] Additional linkage
@@ -87,7 +87,7 @@
 	- [x] Namespace shortening
 	- [x] Namespace validation
 	- [x] Scope info tracks imports
-	- [ ] Namespace alias items
+	- [x] Namespace alias items
 - [ ] Tuples
 	- [ ] Type
 	- [ ] Initialization
