@@ -16,7 +16,7 @@ To obtain the programming language you would clone this repository and build the
 ```bash
 git clone --depth 1 https://github.com/Gearshift-Interactive/Cogwheel
 cd Cogwheel
-./nob build
+./nob build -release
 bin/cogwheel examples/vector.cog
 ```
 
@@ -29,15 +29,15 @@ bin/cogwheel examples/vector.cog
 ```
 alias String = char[];
 
-def print = (str: String) -> {
+def print = (str: String) {
     def mut i = 0u;
-    while (i < #str)
+    while i < #str
     {
         putChar(str[i]);
         i = i + 1;
     };
 };
-def println = (str: String) -> {
+def println = (str: String) {
     print(str);
     putChar('\n');
 };
